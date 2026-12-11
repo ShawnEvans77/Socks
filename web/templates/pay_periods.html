@@ -1,82 +1,109 @@
 {% extends "base.html" %}
 {% block title %}Pay periods{% endblock %}
-{% block content %}
-<h1 class="hero">pay periods</h1>
-
-<section class="card {{ 'has-error' if error }}">
-  <h2>Add a pay period</h2>
-  <p class="muted">The end date is filled in for you: 14 days from the start.</p>
-  <form method="post" action="{{ url_for('add_pay_period') }}" novalidate>
-    <div class="fields">
-      <label class="field">Number ({{ first_period }}–{{ last_period }})
-        <input type="number" name="period" min="{{ first_period }}" max="{{ last_period }}" value="{{ values.period }}">
-      </label>
-      <label class="field">Start date <input type="date" name="start" value="{{ values.start }}"></label>
-      <label class="field">Timesheet due <input type="date" name="due" value="{{ values.due }}"></label>
-      <label class="field">Pay date <input type="date" name="pay" value="{{ values.pay }}"></label>
-    </div>
-    {% if error %}<p class="field-error" role="alert">✘ {{ error }}</p>{% endif %}
-    <button class="btn primary" type="submit">+ Add pay period</button>
-  </form>
-</section>
-
-{% if periods %}
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>#</th><th>Start</th><th>End</th><th>Due</th><th>Pay day</th><th></th></tr></thead>
-      <tbody>
-        {% for period in periods %}
-          <tr class="{{ 'now' if period.pay_period|int == current }}">
-            <td><strong class="pill">{{ period.pay_period }}</strong>{% if period.pay_period|int == current %} <span class="tag now-tag">now</span>{% endif %}</td>
-            <td>{{ period.start_date }}</td>
-            <td>{{ period.end_date }}</td>
-            <td>{{ period.due_date or '—' }}</td>
-            <td>{{ period.pay_date or '—' }}</td>
-            <td class="actions">
-              <a class="btn small" href="{{ url_for('edit_pay_period', period=period.pay_period) }}">Edit</a>
-              <form method="post" action="{{ url_for('delete_pay_period') }}" onsubmit="return confirm('Permanently delete pay period {{ period.pay_period }}?')">
-                <input type="hidden" name="period" value="{{ period.pay_period }}">
-                <button class="btn small danger" type="submit">Delete</button>
-              </form>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-{% else %}
-  <section class="card center"><p class="lead">No pay periods yet. Add the first one above.</p></section>
-{% endif %}
-
-{% if backup %}
-  <section class="card">
-    <h2>Backup</h2>
-    <p class="muted">
-      A saved copy of the standard pay periods
-      (#{{ backup[0].pay_period }}–#{{ backup[-1].pay_period }}, {{ backup[0].start_date }} → {{ backup[-1].end_date }}).
-      Restoring only puts back the ones that are missing. Pay periods you already have are left alone.
-    </p>
-    {% if backup_missing %}
-      <form method="post" action="{{ url_for('restore_pay_periods') }}">
-        <button class="btn primary" type="submit">↺ Restore {{ backup_missing|length }} missing pay period{{ 's' if backup_missing|length != 1 }}</button>
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='manage.css') }}">{% endblock %}
+{% macro period_row(row) %}
+  <li class="row period {{ 'is-past' if row.is_past }} {{ 'is-current' if row.is_current }}"{% if row.is_current %} id="current-period" aria-current="date"{% endif %}>
+    <span class="period-number"><span class="sr-only">Pay period </span>{{ row.number }}</span>
+    <span class="period-range">{{ row.range }}{% if row.is_current %} <span class="tag now">Now</span>{% endif %}</span>
+    <span class="period-dates">
+      <span>Due {{ row.due or 'not set' }}</span>
+      <span>Paid {{ row.pay or 'not set' }}</span>
+    </span>
+    <span class="actions period-actions">
+      <a class="btn small quiet" href="{{ url_for('edit_pay_period', period=row.number) }}">Edit<span class="sr-only"> pay period {{ row.number }}</span></a>
+      <form method="post" action="{{ url_for('delete_pay_period') }}" data-confirm="Delete pay period {{ row.number }}?" data-confirm-action="Delete" data-confirm-note="It will be gone from the list and from every timesheet that uses it. This can't be undone.">
+        <input type="hidden" name="period" value="{{ row.number }}">
+        <button class="btn small quiet danger" type="submit">Delete<span class="sr-only"> pay period {{ row.number }}</span></button>
       </form>
-    {% else %}
-      <p><span class="tag now-tag">✔ All {{ backup|length }} backed-up pay periods are here</span></p>
-    {% endif %}
-  </section>
-{% endif %}
+    </span>
+  </li>
+{% endmacro %}
 
-{% if years %}
-  <section class="card danger-zone">
-    <h2>Clear out a whole year</h2>
-    <p class="muted">Deletes every pay period that starts and ends inside that year.</p>
-    <form class="inline" method="post" action="{{ url_for('delete_pay_period_year') }}" onsubmit="return confirm('Permanently delete every pay period fully inside ' + this.year.value + '?')">
-      <label class="field">Year
-        <select name="year">{% for year in years %}<option>{{ year }}</option>{% endfor %}</select>
-      </label>
-      <label class="check"><input type="checkbox" name="confirm" value="yes" required> Yes, delete every pay period in that year</label>
-      <button class="btn danger" type="submit">Delete that year</button>
+{% block content %}
+{% set past = [] %}{% for group in groups %}{% for row in group.rows if row.is_past %}{% set _ = past.append(row) %}{% endfor %}{% endfor %}
+{% set fold = past|length > 1 and past|length < count %}
+<div class="page-head">
+  <h1>Pay periods</h1>
+</div>
+
+<div class="sheet periods">
+  <details class="sheet-section add-period" data-add-period {{ 'open' if error }}>
+    <summary class="btn"><span class="when-closed">Add pay period</span><span class="when-open">Close</span></summary>
+    <form method="post" action="{{ url_for('add_pay_period') }}" novalidate>
+      {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+      <div class="fields period-fields">
+        <div class="field">
+          <label for="pp-period">Number</label>
+          <input id="pp-period" type="number" name="period" min="{{ first_period }}" max="{{ last_period }}" value="{{ values.period }}" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="pp-start">Start date</label>
+          <input id="pp-start" type="date" name="start" value="{{ values.start }}" data-period-start>
+          <p class="hint">Ends <output data-period-end for="pp-start">{{ end_text or 'when you pick a start' }}</output></p>
+        </div>
+        <div class="field"><label for="pp-due">Timesheet due</label><input id="pp-due" type="date" name="due" value="{{ values.due }}"></div>
+        <div class="field"><label for="pp-pay">Pay date</label><input id="pp-pay" type="date" name="pay" value="{{ values.pay }}"></div>
+      </div>
+      <div class="actions"><button class="btn primary" type="submit">Add pay period</button></div>
     </form>
-  </section>
-{% endif %}
+  </details>
+
+  {% if backup_missing %}
+    <div class="row restore-row">
+      <p>The backup has {{ backup|length }} pay periods (#{{ backup[0].pay_period }} to #{{ backup[-1].pay_period }}). {{ backup_missing|length }} {{ 'is' if backup_missing|length == 1 else 'are' }} missing here.</p>
+      <form method="post" action="{{ url_for('restore_pay_periods') }}">
+        <button class="btn small" type="submit">Restore {{ backup_missing|length }} missing pay period{{ 's' if backup_missing|length != 1 }}</button>
+      </form>
+    </div>
+  {% endif %}
+
+  {% if groups %}
+    <div class="ledger">
+      {% if fold %}
+        <details class="earlier">
+          <summary>{{ past|length }} earlier pay periods</summary>
+          <ul>{% for row in past %}{{ period_row(row) }}{% endfor %}</ul>
+        </details>
+      {% endif %}
+      {% for group in groups %}
+        {% set rows = group.rows | rejectattr('is_past') | list if fold else group.rows %}
+        {% if rows %}
+        <section aria-labelledby="year-{{ group.year }}">
+          <h2 class="ledger-year" id="year-{{ group.year }}">{{ group.year }}</h2>
+          <ul>
+            {% for row in rows %}
+              {{ period_row(row) }}
+            {% endfor %}
+          </ul>
+        </section>
+        {% endif %}
+      {% endfor %}
+    </div>
+    {% if backup and not backup_missing %}
+      <p class="sheet-section muted backup-note">All {{ backup|length }} backed-up pay periods are here.</p>
+    {% endif %}
+  {% else %}
+    <div class="empty">
+      <h2>No pay periods yet</h2>
+      <p>Add the first one and the next ones are filled in for you.</p>
+    </div>
+  {% endif %}
+
+  {% if years %}
+    <details class="sheet-section bulk-delete">
+      <summary>Delete a whole year</summary>
+      <form method="post" action="{{ url_for('delete_pay_period_year') }}" data-confirm="Delete every pay period in {year}?" data-confirm-action="Delete year" data-confirm-note="Only periods that start and end inside that year. This can't be undone.">
+        <div class="bulk-fields">
+          <div class="field">
+            <label for="del-year">Year</label>
+            <select id="del-year" name="year">{% for year in years %}<option>{{ year }}</option>{% endfor %}</select>
+          </div>
+          <label class="check"><input type="checkbox" name="confirm" value="yes" required> Yes, delete every pay period that starts and ends inside that year</label>
+          <button class="btn danger" type="submit">Delete year</button>
+        </div>
+      </form>
+    </details>
+  {% endif %}
+</div>
+<script src="{{ url_for('static', filename='manage.js') }}" defer></script>
 {% endblock %}

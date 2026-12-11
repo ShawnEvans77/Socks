@@ -98,12 +98,63 @@ def parse_intervals(start1, end1, start2, end2) -> tuple[tuple[str, str], ...]:
     return normalize_shift_segments(segments)
 
 
+def format_time(value: str) -> str:
+    """Show a stored time the way the hours fields write it: "2:15PM" as "2:15 PM"."""
+
+    return re.sub(r"\s*([AP]M)$", r" \1", value.strip().upper())
+
+
 def format_shifts(segments) -> str:
-    return ", then ".join(f"{start} – {end}" for start, end in segments)
+    return ", ".join(f"{format_time(start)} to {format_time(end)}" for start, end in segments)
 
 
 def format_hours(hours: float) -> str:
     return f"{hours:g}"
+
+
+# ─── The shift track ─────────────────────────────────────────────────────────
+
+TRACK_START, TRACK_END = 7 * 60, 22 * 60  # 7 AM to 10 PM
+
+
+def segment_minutes(segments) -> list[tuple[int, int]]:
+    """Start and end minutes, leaving out anything that can't be drawn."""
+
+    spans = []
+    for start, end in segments:
+        try:
+            span = time_minutes(start), time_minutes(end)
+        except ValidationError:
+            continue
+        if span[0] < span[1]:
+            spans.append(span)
+    return spans
+
+
+def track_axis(days) -> tuple[int, int]:
+    """The minutes a track covers, widened to whole hours when a shift needs it."""
+
+    spans = [span for segments in days for span in segment_minutes(segments)]
+    earliest = min((start for start, _ in spans), default=TRACK_START)
+    latest = max((end for _, end in spans), default=TRACK_END)
+    return min(TRACK_START, earliest // 60 * 60), max(TRACK_END, -(-latest // 60) * 60)
+
+
+def track_lane(segments, axis: tuple[int, int] | None = None) -> dict:
+    """Bar positions, in percent of the axis, for one day's track."""
+
+    low, high = axis or track_axis([segments])
+    width = high - low
+    return {
+        "hours": width // 60,
+        "bars": [
+            {
+                "left": round((start - low) / width * 100, 3),
+                "width": round((end - start) / width * 100, 3),
+            }
+            for start, end in segment_minutes(segments)
+        ],
+    }
 
 
 # ─── Names ───────────────────────────────────────────────────────────────────

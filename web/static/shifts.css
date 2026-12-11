@@ -1,0 +1,309 @@
+/* The shift track and everything that edits one. Maroon is scheduled, gold is changed. */
+
+.track {
+  --lane: 28px;
+  position: relative;
+  display: block;
+  height: var(--lane);
+  border-radius: var(--radius);
+  background-color: var(--sunken);
+  background-image: linear-gradient(to right, var(--rule) 1px, transparent 1px);
+  background-size: calc(100% / var(--hours, 15)) 100%;
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.track-bar {
+  position: absolute;
+  inset-block: 0;
+  min-width: 2px;
+  border-radius: var(--radius);
+  background: light-dark(var(--maroon), var(--maroon-strong)); /* 3:1 on the lane in both */
+}
+
+/* Gold alone is too pale to outline itself on a light lane. */
+:is(.track, .shift-row).is-changed .track-bar {
+  background: var(--gold);
+  box-shadow: inset 0 0 0 1px light-dark(var(--gold-ink), transparent);
+}
+
+.track.is-missed .track-bar,
+.track.is-closed .track-bar {
+  background: transparent;
+  border: 1.5px dashed var(--rule-strong);
+}
+
+.track.is-missed .track-bar { border-color: var(--gold-ink); }
+
+/* Seven small days side by side, for one line of a list. */
+.week-tracks {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(24px, 1fr));
+  gap: var(--s1);
+  width: 100%;
+  max-width: 420px;
+}
+
+.week-day { display: block; min-width: 0; }
+.week-day .track { --lane: 14px; background-image: none; border-radius: 3px; }
+.week-day .track-bar { border-radius: 2px; }
+
+.week-day-name {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink);
+  font: 500 0.75rem/1.2 var(--font-display);
+  text-align: center;
+}
+
+.week-day.is-off .week-day-name { color: var(--ink-2); font-weight: 400; }
+
+/* ── Entering hours ── */
+
+html:not(.js) :is(.shift-live, .shift-lane, .shift-text, .shift-hours, .shift-actions, .shift-ruler, .shift-head .hint),
+.js .shift-native { display: none; }
+
+.shift-head, .shift-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 304px 36px 152px;
+  align-items: center;
+  column-gap: var(--s3);
+  padding-inline: var(--s5);
+}
+
+.shift-days + .shift-days, .sheet-section + .shift-days { border-top: 1px solid var(--rule); }
+.shift-head { align-items: end; min-height: 40px; }
+.shift-head h2 { padding-bottom: 6px; font-size: var(--text-md); }
+.shift-head .hint { padding: 0 0 6px 13px; line-height: 1.2; }
+
+.shift-ruler {
+  position: relative;
+  height: 20px;
+  color: var(--ink-2);
+  font: 400 0.75rem/1 var(--font-display);
+}
+.shift-ruler span { position: absolute; top: 2px; translate: -50% 0; white-space: nowrap; }
+.shift-ruler .at-start { translate: 0 0; }
+.shift-ruler .at-end { translate: -100% 0; }
+
+.shift-row {
+  position: relative;
+  min-height: 44px;
+  border-top: 1px solid var(--rule);
+}
+.shift-row:last-child { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+
+.shift-day {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  align-items: baseline;
+  padding-top: 2px; /* Bahnschrift sits high on its line */
+  font-family: var(--font-display);
+  line-height: 1.2;
+}
+.shift-day-name { font-weight: 600; }
+.shift-date { white-space: nowrap; }
+.shift-note { grid-column: 1 / -1; color: var(--ink-2); font: 500 0.75rem/1.2 var(--font-body); }
+.is-today .shift-day { color: var(--maroon-ink); }
+.is-today .shift-note { color: inherit; }
+.is-empty:not(.is-changed, .is-today) .shift-day { color: var(--ink-2); }
+.is-empty:not(.is-changed, .is-today) .shift-day-name { font-weight: 400; }
+
+input.shift-text {
+  height: 34px;
+  padding-inline: var(--s3);
+  border-color: color-mix(in srgb, var(--rule-strong) 45%, var(--rule));
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+}
+.shift-row.has-error .shift-text { border-color: var(--error); }
+
+.shift-hours { padding-top: 2px; font: 500 var(--text-md)/1 var(--font-display); text-align: right; }
+
+.shift-actions { display: flex; justify-content: flex-end; white-space: nowrap; }
+.shift-actions .btn { padding-inline: var(--s2); }
+.shift-actions .shift-reset { margin-right: calc(-1 * var(--s1)); padding-inline: var(--s1); }
+.shift-actions [hidden] { display: none; }
+
+.shift-row .field-error { grid-column: 3 / -1; padding: 0 0 var(--s2) var(--s3); }
+.shift-row .field-error[hidden] { display: none; }
+
+/* Dragging */
+
+.shift-lane { cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.shift-lane.is-full { cursor: default; }
+.shift-bar { position: absolute; inset-block: 0; }
+.shift-bar .track-bar { width: 100%; cursor: grab; }
+.shift-bar .track-bar:focus-visible { outline-offset: 2px; }
+.is-dragging, .is-dragging .track-bar { cursor: grabbing; }
+
+/* Edges: a resize cursor, with a grip that appears when the bar is in use. */
+.shift-bar .track-bar::before, .shift-bar .track-bar::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: min(10px, 33%);
+  background: linear-gradient(var(--on-maroon), var(--on-maroon)) center / 2px 10px no-repeat;
+  opacity: 0;
+  cursor: ew-resize;
+  transition: opacity var(--ease);
+}
+.shift-bar .track-bar::before { left: 0; }
+.shift-bar .track-bar::after { right: 0; }
+.shift-bar:is(:hover, :focus-within, .is-active) .track-bar::before,
+.shift-bar:is(:hover, :focus-within, .is-active) .track-bar::after { opacity: 0.75; }
+
+.bar-tip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  z-index: 5;
+  translate: calc(-50% + var(--nudge, 0px)) 0;
+  display: flex;
+  align-items: center;
+  visibility: hidden;
+  height: 32px;
+  padding-inline: var(--s3);
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--sheet);
+  font: 500 var(--text-sm)/1 var(--font-display);
+  white-space: nowrap;
+  cursor: default;
+}
+.shift-bar:is(:hover, :focus-within) > .bar-tip, .shift-bar.is-active > .bar-tip { visibility: visible; }
+.shift-days:has(.is-dragging) .shift-bar:not(.is-active) > .bar-tip { visibility: hidden; }
+.bar-tip-remove {
+  height: 100%;
+  margin: 0 calc(-1 * var(--s3)) 0 var(--s1);
+  padding: 0 var(--s3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 var(--text-sm)/1 var(--font-body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.is-dragging .bar-tip-remove { display: none; }
+
+/* Compared with the saved schedule */
+
+.track-ghost {
+  position: absolute;
+  inset-block: 0;
+  border: 1.5px dashed var(--rule-strong);
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+.shift-row.is-closed { background: var(--sunken); }
+.shift-row.is-today { background: var(--maroon-wash); }
+.shift-row.is-changed { background: var(--gold-wash); }
+.is-changed .track-bar::before, .is-changed .track-bar::after {
+  background-image: linear-gradient(var(--on-gold), var(--on-gold));
+}
+.is-changed .track-ghost { border-color: var(--gold-ink); }
+
+.shift-reset { display: grid; justify-items: end; gap: 3px; height: 36px; align-content: center; }
+.is-changed .shift-reset { color: var(--gold-ink); }
+.shift-reset-hours { font-family: var(--font-display); }
+.shift-reset-hours:empty { display: none; }
+
+/* Copying a day */
+
+.copy-panel {
+  position: fixed;
+  margin: 0;
+  width: min(340px, calc(100vw - 16px));
+  padding: var(--s4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+}
+.copy-title { font-weight: 600; }
+.copy-days { display: grid; grid-template-columns: repeat(7, 1fr); margin-block: var(--s3); }
+.copy-day {
+  height: var(--control);
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-right-width: 0;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 500 var(--text-sm)/1 var(--font-display);
+  cursor: pointer;
+}
+.copy-day:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.copy-day:last-child { border-right-width: 1px; border-radius: 0 var(--radius) var(--radius) 0; }
+.copy-day:hover { background: var(--sunken); }
+.copy-day[aria-pressed="true"] { background: var(--maroon); color: var(--on-maroon); }
+.copy-day:disabled { background: var(--maroon-wash); color: var(--maroon-ink); cursor: default; }
+.copy-day:focus-visible { z-index: 1; }
+.copy-foot { display: flex; justify-content: space-between; }
+
+/* Around the days */
+
+.shift-details { padding-block: var(--s4); }
+
+.shift-emplid { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding-block: var(--s3); }
+.shift-emplid label { font-weight: 600; }
+.shift-emplid input { width: 160px; }
+
+.period-picker { display: flex; align-items: center; gap: var(--s2); }
+.period-picker select { width: auto; }
+
+.shift-totals { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s5); }
+.shift-total-number { font: 500 var(--text-lg)/1 var(--font-display); }
+.shift-week { color: var(--ink-2); }
+.shift-week span { color: var(--ink); font: 500 var(--text-md)/1 var(--font-display); }
+.shift-changed { color: var(--gold-ink); font-weight: 500; }
+
+.shift-native { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding-block: var(--s2); }
+.shift-native :is(input[type="time"], select) { width: auto; }
+
+/* Too narrow for one line: the track gets a line of its own. */
+@media (max-width: 920px) {
+  .shift-head, .shift-row { grid-template-columns: 92px minmax(0, 1fr) 36px 152px; }
+  .shift-head { grid-template-columns: auto 1fr; padding-top: var(--s3); }
+  .shift-row { row-gap: var(--s2); padding-block: var(--s2) var(--s3); }
+  .shift-head .shift-ruler { grid-area: 2 / 1 / auto / -1; }
+  .shift-row .shift-lane { grid-area: 2 / 1 / auto / -1; }
+  .shift-row .field-error { grid-column: 2 / -1; padding-bottom: 0; }
+  .shift-native { grid-column: 1 / -1; }
+}
+
+@media (max-width: 640px) {
+  .shift-head, .shift-row { column-gap: var(--s2); padding-inline: var(--s3); }
+  .shift-row { grid-template-columns: 48px minmax(0, 1fr) auto; }
+  .shift-day { display: block; }
+  .shift-day > * { display: block; }
+  .shift-row .shift-text { grid-column: 2 / -1; height: 44px; }
+  .shift-row .shift-lane { --lane: 40px; }
+  .shift-hours { grid-area: 3 / 1 / auto / span 2; text-align: left; }
+  .shift-hours:not(:empty)::after { content: " hours"; color: var(--ink-2); font-size: var(--text-sm); font-weight: 400; }
+  .shift-actions { grid-area: 3 / 3; }
+  .shift-actions .shift-reset { display: flex; height: 44px; gap: var(--s1); }
+  .shift-row:has(.shift-actions > :not([hidden])) { padding-bottom: 0; }
+  .shift-hours, .shift-actions { margin-top: calc(-1 * var(--s1)); }
+  .shift-row:not(:has(.shift-actions > :not([hidden]))) :is(.shift-hours, .shift-actions) { display: none; }
+  .shift-row:has(.field-error:not([hidden])) .shift-hours { display: none; }
+
+  .shift-details .fields { grid-template-columns: 1fr 1fr; }
+  .shift-total + .actions { flex: 1 0 100%; }
+  .shift-total + .actions .btn { flex: 1; }
+  .shift-emplid input { flex: 1; width: auto; }
+  .period-picker { width: 100%; }
+  .period-picker select { flex: 1; }
+  .shift-totals { gap: 0 var(--s3); flex: 1; }
+  .shift-totals .shift-total, .shift-changed { flex-basis: 100%; }
+  .copy-day { height: 44px; }
+}
+
+@media (pointer: coarse) {
+  .bar-tip { height: 44px; }
+}
+
+@media (forced-colors: active) {
+  .track-bar { background: Highlight; forced-color-adjust: none; }
+  .track { border: 1px solid CanvasText; }
+}

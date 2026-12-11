@@ -1,0 +1,65 @@
+{# The shift track: a day as a horizontal axis with a bar wherever someone works.
+   `segments` are stored ("1PM", "4PM") pairs. Pass `axis` to line several tracks up. #}
+
+{% macro track_lane(segments, state="", axis=none) %}
+  {%- set lane = segments | track_lane(axis) -%}
+  <span class="track{{ ' is-' ~ state if state }}" style="--hours:{{ lane.hours }}" aria-hidden="true">
+    {%- for bar in lane.bars %}<span class="track-bar" style="left:{{ bar.left }}%;width:{{ bar.width }}%"></span>{% endfor -%}
+  </span>
+{%- endmacro %}
+
+{% macro track(segments, state="", axis=none) %}
+  {%- set hours = segments | shifts -%}
+  {{ track_lane(segments, state, axis) }}<span class="sr-only">
+    {%- if not hours %}Off{% elif state == "missed" %}Didn't work {{ hours }}{% elif state == "closed" %}Closed, scheduled {{ hours }}{% else %}{{ hours }}{% endif -%}
+  </span>
+{%- endmacro %}
+
+{% macro week_tracks(schedule) %}
+  {%- set axis = schedule | track_axis -%}
+  <span class="week-tracks">
+    {%- for segments in schedule %}
+    <span class="week-day{{ ' is-off' if not segments }}">
+      {{- track_lane(segments, axis=axis) -}}
+      <span class="week-day-name" aria-hidden="true">{{ (loop.index0 | weekday_name)[:1] }}</span>
+      {%- if segments %}<span class="sr-only">{{ loop.index0 | weekday_name }} {{ segments | shifts }}. </span>{% endif -%}
+    </span>
+    {%- endfor %}
+  </span>
+{%- endmacro %}
+
+{# One editable day: a label, a track to drag on, a field to type in. shifts.js drives
+   it; without scripts only the time inputs passed in through `caller` are shown.
+   `scheduled` is for a timesheet, where a day is compared with the saved schedule. #}
+{% macro shift_row(index, name, names, values, error="", scheduled=none, closed=false, today=false, date="") %}
+  <div class="shift-row{{ ' is-today' if today }}{{ ' is-closed' if closed }}{{ ' has-error' if error }}" role="group" aria-label="{{ name }}{{ ', ' ~ date if date }}" data-shift-row data-day="{{ name }}{{ ' ' ~ date if date }}"
+    {%- if scheduled is not none %} data-scheduled="{{ scheduled | segment_minutes | tojson | forceescape }}"{% endif %}{{ ' data-closed' if closed }}>
+    <label class="shift-day" for="hours-{{ index }}">
+      <span class="shift-day-name">{{ name[:3] }}</span>
+      {%- if date %} <span class="shift-date">{{ date }}</span>{% endif %}
+      {%- if today %} <span class="shift-note">Today{{ ', closed' if closed }}</span>{% elif closed %} <span class="shift-note">Closed</span>{% endif %}
+      <span class="sr-only">hours</span>
+    </label>
+    <div class="track shift-lane"></div>
+    <input class="shift-text" id="hours-{{ index }}" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" placeholder="Off" aria-describedby="hours-error-{{ index }}">
+    <span class="shift-hours"></span>
+    <div class="shift-actions"></div>
+    <div class="shift-native">
+      {{- caller() if caller }}
+      {% for half in (0, 2) %}
+        <label>{{ 'Second shift from' if half else 'From' }} <input type="time" name="{{ names[half] }}" value="{{ values[half] }}"></label>
+        <label>to <input type="time" name="{{ names[half + 1] }}" value="{{ values[half + 1] }}"></label>
+      {% endfor %}
+    </div>
+    <p class="field-error" id="hours-error-{{ index }}"{{ ' hidden' if not error }}>{{ error }}</p>
+  </div>
+{%- endmacro %}
+
+{# The line above a week: its name, the hour ruler and an example of what to type. #}
+{% macro shift_head(title, example=false) %}
+  <div class="shift-head">
+    <h2>{{ title }}</h2>
+    <div class="shift-ruler" aria-hidden="true"></div>
+    {% if example %}<p class="hint">Type 9-5, or 12-2, 3-5</p>{% endif %}
+  </div>
+{%- endmacro %}

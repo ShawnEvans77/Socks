@@ -1,4 +1,5 @@
 import datetime as dt
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ from tests.support import SocksDatabase, ValidationError
 from pypdf import PdfReader
 
 from src.constants import filenames
-from web import services
+from web import calendar_view, services
 from web.app import create_app
 
 TEMPLATE_PDF = Path(filenames.asset_folder) / filenames.pdf_input_folder / filenames.starting_pdf
@@ -63,6 +64,23 @@ class ServiceTests(unittest.TestCase):
         ):
             with self.assertRaises(ValidationError):
                 services.parse_intervals(*bad)
+
+    def test_hours_are_written_the_way_people_say_them(self):
+        self.assertEqual(
+            services.format_shifts([("12PM", "2PM"), ("2:15PM", "5:15PM")]),
+            "12 PM to 2 PM, 2:15 PM to 5:15 PM",
+        )
+        self.assertEqual(services.format_shifts([]), "")
+
+    def test_track_positions(self):
+        lane = services.track_lane([("7AM", "10AM"), ("5:30PM", "10PM")])
+        self.assertEqual(lane["hours"], 15)
+        self.assertEqual(lane["bars"], [{"left": 0, "width": 20}, {"left": 70, "width": 30}])
+        # The axis widens to whole hours, and several days can share one.
+        self.assertEqual(services.track_axis([[("6:30AM", "9AM")], [("8PM", "11:15PM")]]), (360, 1440))
+        self.assertEqual(services.track_axis([[], []]), (420, 1320))
+        # A stored shift that can't be drawn is left out instead of breaking a page.
+        self.assertEqual(services.track_lane([("soon", "9AM"), ("5PM", "9AM")])["bars"], [])
 
     def test_current_pay_period_includes_last_day(self):
         class Table:
@@ -130,6 +148,38 @@ class WebAppTests(unittest.TestCase):
                 with self.client.get(url) as response:
                     self.assertEqual(response.status_code, 200)
 
+    def test_home_shows_the_period_and_links_each_person(self):
+        today = dt.date.today()
+        start, due = today - dt.timedelta(days=3), today + dt.timedelta(days=12)
+        self.db.create_pay_period(
+            "2", *(day.strftime("%m/%d/%Y") for day in (start, due, due + dt.timedelta(days=10)))
+        )
+        self.db.create_employee("Ada Lovelace", weekly(tue=[("9AM", "11AM")]), None, 54)
+        page = self.client.get("/").get_data(as_text=True)
+        self.assertIn("<h1>Timesheet generator</h1>", page)
+        self.assertIn("Current pay period: <strong>#2, ", page)
+        self.assertIn("(12 days left)", page)
+        self.assertIn("EMPLID 90000001", page)
+        self.assertIn("EMPLID needed", page)
+        for person in ("Shawn%20Evans", "Ada%20Lovelace"):
+            self.assertRegex(page, rf'href="/timesheet\?employee={person.replace("%20", "(%20|[+])")}&amp;period=2"')
+
+    def test_home_points_to_the_last_period_while_it_is_still_due(self):
+        today = dt.date.today()
+        text = lambda days: (today + dt.timedelta(days=days)).strftime("%m/%d/%Y")
+        self.db.create_pay_period("2", text(-14), text(1), text(11))
+        self.db.create_pay_period("3", text(0), text(15), text(25))
+        page = self.client.get("/").get_data(as_text=True)
+        self.assertIn("are due tomorrow", page)
+        self.assertIn('href="/?period=2"', page)
+        self.assertIn("Pay period: <strong>#2, ", self.client.get("/?period=2").get_data(as_text=True))
+
+    def test_home_without_employees_offers_to_add_one(self):
+        self.db.delete_employee("Shawn Evans")
+        page = self.client.get("/").get_data(as_text=True)
+        self.assertIn("No employees yet", page)
+        self.assertIn("/employees/new", page)
+
     def test_unknown_things_redirect_or_404(self):
         self.assertEqual(self.client.get("/nope").status_code, 404)
         self.assertEqual(self.client.get("/timesheet?employee=nobody").status_code, 302)
@@ -137,17 +187,52 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(self.client.get("/pay-periods/edit?period=9").status_code, 302)
         self.assertEqual(self.client.get("/days-off/edit?date=01/01/2026").status_code, 302)
 
+    def day_row(self, page, index):
+        """One day's markup on the timesheet or employee form."""
+        rows = page.split('<div class="shift-row')[1:]
+        return rows[index]
+
     def test_timesheet_page_shows_schedule_and_holiday(self):
         page = self.client.get("/timesheet?employee=shawn evans&period=1").get_data(as_text=True)
-        self.assertIn("1PM – 4PM", page)
-        self.assertIn("Day off / holiday", page)
-        self.assertIn("Missed 2:15PM – 3:15PM", page)
-        self.assertIn("Make my timesheet", page)
+        self.assertEqual(page.count("data-shift-row"), 14)
+        monday, wednesday, thursday = (self.day_row(page, index) for index in (1, 3, 4))
+        self.assertIn('data-scheduled="[[780, 960]]"', monday)
+        self.assertIn("Worked 1 PM to 4 PM", monday)
+        self.assertNotIn("data-closed", monday)
+        # A closed day says so and still knows what would have been worked.
+        self.assertIn("data-closed", wednesday)
+        self.assertIn("Closed", wednesday)
+        self.assertIn('data-scheduled="[[720, 900]]"', wednesday)
+        self.assertIn('data-scheduled="[[720, 840], [855, 915]]"', thursday)
+        self.assertIn("Missed 2:15 PM to 3:15 PM", thursday)
+        self.assertIn("Make timesheet", page)
+
+    def test_timesheet_highlights_only_today(self):
+        today = dt.date.today()
+        start = today - dt.timedelta(days=3)
+        self.db.create_pay_period("2", *[(start + dt.timedelta(days=n)).strftime("%m/%d/%Y") for n in (0, 15, 25)])
+        page = self.client.get("/timesheet?employee=Shawn+Evans&period=2").get_data(as_text=True)
+        self.assertEqual(page.count("is-today"), 1)
+        self.assertIn(f"{today:%b} {today.day}", self.day_row(page, 3))
+        page = self.client.get("/timesheet?employee=Shawn+Evans&period=1").get_data(as_text=True)
+        self.assertNotIn("is-today", page)
+
+    def test_period_picker_lists_periods_by_date_with_neighbours(self):
+        self.db.create_pay_period("26", "03/22/2026", "04/06/2026", "04/16/2026")
+        self.db.create_pay_period("2", "04/19/2026", "05/04/2026", "05/14/2026")
+        page = self.client.get("/timesheet?employee=Shawn+Evans&period=1").get_data(as_text=True)
+        self.assertLess(page.index('<option value="26"'), page.index('<option value="1" selected'))
+        self.assertLess(page.index('<option value="1" selected'), page.index('<option value="2"'))
+        self.assertRegex(page, r'period=26" aria-label="Earlier pay period"')
+        self.assertRegex(page, r'period=2" aria-label="Later pay period"')
+        page = self.client.get("/timesheet?employee=Shawn+Evans&period=26").get_data(as_text=True)
+        self.assertNotIn('aria-label="Earlier pay period"', page)
 
     def test_unknown_pay_period_shows_picker_without_form(self):
         page = self.client.get("/timesheet?employee=Shawn+Evans&period=7").get_data(as_text=True)
         self.assertIn("hasn&#39;t been set up", page)
-        self.assertNotIn("Make my timesheet", page)
+        self.assertIn("Pick a pay period", page)
+        self.assertNotIn("Make timesheet", page)
 
     # ── Making timesheets ────────────────────────────────────────────────────
 
@@ -194,7 +279,7 @@ class WebAppTests(unittest.TestCase):
         # Week 1: Wed 2.5 + Thu 2 + Sat 3 = 7.5; week 2 unchanged at 9.
         self.assertIn('<span class="stat-num">16.5</span>', page)
         self.assertIn('<span class="stat-num">7.5</span>', page)
-        self.assertIn("9AM – 11:30AM", page)
+        self.assertIn("9 AM to 11:30 AM", page)
         self.assertIn("Missed", page)
         self.assertIn("16.5", self.pdf_text())
 
@@ -238,14 +323,21 @@ class WebAppTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 422)
                 page = response.get_data(as_text=True)
                 self.assertIn(message, page)
-                self.assertIn('name="mode_2" value="custom" checked', page)
+                tuesday = self.day_row(page, 2)
+                self.assertIn('<option value="custom" selected>', tuesday)
+                self.assertIn("has-error", tuesday)
+                for name, value in fields.items():
+                    if name != "mode_2":
+                        self.assertIn(f'name="{name}" value="{value}"', tuesday)
                 self.assertFalse(self.output.exists())
 
     def test_missing_emplid_is_required_then_saved(self):
         self.db.create_employee("Ada Lovelace", weekly(tue=[("9AM", "11AM")]), None, 54)
 
         page = self.client.get("/timesheet?employee=Ada+Lovelace&period=1").get_data(as_text=True)
-        self.assertIn("EMPLID needed", page)
+        self.assertRegex(page, r'name="emplid"[^>]* required')
+        self.assertNotIn('name="emplid"', self.client.get(
+            "/timesheet?employee=Shawn+Evans&period=1").get_data(as_text=True))
 
         for bad in ("", "abc", "90000001"):  # blank, non-digits, already taken
             with self.subTest(emplid=bad):
@@ -262,20 +354,29 @@ class WebAppTests(unittest.TestCase):
         saved = services.find_employee(self.db.list_employees(), "ada lovelace")
         self.assertEqual(saved.emplid, "11112222")
 
-    def test_changes_toggle_defaults_and_hides_day_edits(self):
+    def test_edits_apply_without_a_changes_answer(self):
         page = self.client.get("/timesheet?employee=Shawn+Evans&period=1").get_data(as_text=True)
-        self.assertIn('name="changes" value="none" checked', page)
+        self.assertNotIn('name="changes"', page)
 
-        # Edits left behind a "normal schedule" answer are ignored.
-        response = self.post_timesheet(changes="none", mode_1="missed", skip_4_1="1")
-        self.assertIn('<span class="stat-num">15</span>', response.get_data(as_text=True))
-
+        response = self.post_timesheet(mode_1="missed")
+        self.assertIn('<span class="stat-num">12</span>', response.get_data(as_text=True))
         response = self.post_timesheet(changes="some", mode_1="missed")
         self.assertIn('<span class="stat-num">12</span>', response.get_data(as_text=True))
 
-        # A failed submit reopens the day editor so the error is visible.
-        page = self.post_timesheet(changes="some", mode_2="custom").get_data(as_text=True)
-        self.assertIn('name="changes" value="some" checked', page)
+        # An older page's "normal schedule" answer still overrides its edits.
+        response = self.post_timesheet(changes="none", mode_1="missed", skip_4_1="1")
+        self.assertIn('<span class="stat-num">15</span>', response.get_data(as_text=True))
+
+    def test_every_choice_survives_a_failed_submit(self):
+        page = self.post_timesheet(
+            mode_1="missed", skip_4_1="1", mode_6="custom", start1_6="09:00", end1_6="11:30",
+            mode_2="custom", start1_2="09:00",
+        ).get_data(as_text=True)
+        self.assertIn('<option value="missed" selected>', self.day_row(page, 1))
+        self.assertIn('name="skip_4_1" value="1" checked', self.day_row(page, 4))
+        self.assertIn('name="end1_6" value="11:30"', self.day_row(page, 6))
+        self.assertIn('name="start1_2" value="09:00"', self.day_row(page, 2))
+        self.assertEqual(page.count("has-error"), 1)
 
     def test_requests_do_not_share_missed_days(self):
         self.post_timesheet(mode_1="missed")
@@ -331,7 +432,11 @@ class WebAppTests(unittest.TestCase):
             with self.subTest(change=change):
                 response = self.client.post("/employees/new", data={**good, **change})
                 self.assertEqual(response.status_code, 422)
-                self.assertIn(message, response.get_data(as_text=True))
+                page = response.get_data(as_text=True)
+                self.assertIn(message, page)
+                for name, value in change.items():
+                    if name.startswith("d1_"):
+                        self.assertIn(f'name="{name}" value="{value}"', self.day_row(page, 1))
         self.assertEqual(len(self.db.list_employees()), 1)
 
     def test_edit_employee_updates_schedule_budget_and_emplid(self):
@@ -496,6 +601,62 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("Deleted 1 day(s) off from 2026.", response.get_data(as_text=True))
         self.assertEqual(self.db.list_invalid_dates(), ["01/01/2027"])
 
+    # ── Management pages ─────────────────────────────────────────────────────
+
+    def test_employees_page_shows_hours_and_missing_emplid(self):
+        page = self.client.get("/employees").get_data(as_text=True)
+        self.assertIn("h/week", page)
+        self.assertIn("Make timesheet", page)
+
+    def test_pay_period_form_opens_with_error_and_typed_values(self):
+        response = self.client.post("/pay-periods/add", data={
+            "period": "2", "start": "2026-04-05", "due": "2026-04-20", "pay": "2026-04-30",
+        })
+        page = response.get_data(as_text=True)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("data-add-period open", page)
+        self.assertIn('value="2026-04-05"', page)
+
+    def test_pay_period_ledger_uses_human_dates_and_prefills_next_period(self):
+        page = self.client.get("/pay-periods").get_data(as_text=True)
+        self.assertIn("Apr 5 to Apr 18", page)
+        self.assertIn('value="2026-04-19"', page)  # day after the only period ends
+        self.assertNotIn("data-add-period open", page)
+
+    def test_days_off_calendar_shows_year_with_accessible_buttons(self):
+        page = self.client.get("/days-off?year=2026").get_data(as_text=True)
+        self.assertIn("Remove Wednesday, April 8, 2026 from days off", page)
+        self.assertIn("Add Friday, November 27, 2026 as a day off", page)
+        other = self.client.get("/days-off?year=2027").get_data(as_text=True)
+        self.assertIn("Add Friday, November 26, 2027 as a day off", other)
+        self.assertNotIn("April 8, 2026", other)
+
+    def test_days_off_bad_year_falls_back_instead_of_failing(self):
+        for bad in ("abc", "99999", "../../etc", "javascript:alert(1)"):
+            response = self.client.get("/days-off", query_string={"year": bad})
+            self.assertEqual(response.status_code, 200)
+
+    def test_days_off_actions_return_to_the_same_year(self):
+        response = self.client.post("/days-off/add", data={"date": "11/27/2027", "year": "2027"})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/days-off?year=2027", response.headers["Location"])
+        self.assertIn("#d-20271127", response.headers["Location"])
+
+        response = self.client.post("/days-off/delete", data={"date": "11/27/2027", "year": "2027"})
+        self.assertIn("/days-off?year=2027", response.headers["Location"])
+
+        # A year that is not a plain four-digit year is ignored, never followed.
+        response = self.client.post(
+            "/days-off/add", data={"date": "11/27/2026", "year": "http://evil.example/"}
+        )
+        self.assertTrue(response.headers["Location"].startswith("/days-off?year=2026"))
+        self.assertNotIn("evil", response.headers["Location"])
+
+    def test_days_off_error_keeps_the_viewed_year(self):
+        response = self.client.post("/days-off/add", data={"date": "", "year": "2027"})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("Days off 2027", response.get_data(as_text=True))
+
     # ── Safety ───────────────────────────────────────────────────────────────
 
     def test_other_sites_and_hosts_are_refused(self):
@@ -539,6 +700,61 @@ class WebAppTests(unittest.TestCase):
                 self.assertIn("doesn&#39;t exist anymore", response.get_data(as_text=True))
         self.assertTrue(Path(self.db_path).exists())
         self.assertTrue((self.output / "Evans_Timesheet_1.pdf").exists())
+
+
+class ManagePageTests(unittest.TestCase):
+    """Pay period ledger, days off calendar and their date helpers."""
+
+    def periods(self):
+        from src.utils.database import PayPeriod
+        return [
+            PayPeriod("25", "01/24/2027", "02/06/2027", "02/08/2027", "03/04/2027"),
+            PayPeriod("24", "01/10/2027", "01/23/2027", "01/25/2027", "02/18/2027"),
+        ]
+
+    def test_next_pay_period_is_prefilled_from_the_latest_one(self):
+        values = calendar_view.next_period_defaults(self.periods(), 1, 26)
+        self.assertEqual(values, {
+            "period": "26", "start": "2027-02-07", "due": "2027-02-22", "pay": "2027-03-18",
+        })
+
+    def test_next_pay_period_wraps_to_the_first_number_after_the_last(self):
+        from src.utils.database import PayPeriod
+        latest = [PayPeriod("26", "12/27/2026", "01/09/2027", "01/11/2027", "02/04/2027")]
+        values = calendar_view.next_period_defaults(latest, 1, 26)
+        self.assertEqual((values["period"], values["start"]), ("1", "2027-01-10"))
+        self.assertEqual(calendar_view.next_period_defaults([], 1, 26)["period"], "1")
+
+    def test_period_end_is_thirteen_days_after_start(self):
+        self.assertEqual(calendar_view.period_end_text("2026-12-27"), "Jan 9, 2027")
+        self.assertEqual(calendar_view.period_end_text(""), "")
+
+    def test_view_year_accepts_only_a_four_digit_year(self):
+        for good, expected in (("2027", 2027), (" 1900 ", 1900), ("2099", 2099)):
+            self.assertEqual(calendar_view.parse_view_year(good, 2026), expected)
+        for bad in (None, "", "26", "2100", "1899", "2026/../x", "http://evil.example", "20x6"):
+            self.assertEqual(calendar_view.parse_view_year(bad, 2026), 2026)
+
+    def test_calendar_marks_days_off_today_and_period_starts(self):
+        months = calendar_view.build_year(
+            2026, ["11/27/2026"], self.periods() + [
+                type(self.periods()[0])("21", "11/29/2026", "12/12/2026", "12/14/2026", "01/07/2027")
+            ], dt.date(2026, 12, 11),
+        )
+        self.assertEqual(len(months), 12)
+        november = months[10]
+        first_week = november["weeks"][0]
+        self.assertEqual(first_week[0]["day"], 1)  # Nov 1, 2026 is a Sunday
+        cells = {c["date"]: c for week in november["weeks"] for c in week if c}
+        self.assertEqual(len(cells), 30)
+        self.assertTrue(cells["11/27/2026"]["is_off"])
+        self.assertEqual(cells["11/27/2026"]["label"], "Friday, November 27, 2026")
+        self.assertEqual(cells["11/29/2026"]["period_start"], "21")
+        december = {c["date"]: c for week in months[11]["weeks"] for c in week if c}
+        self.assertTrue(december["12/11/2026"]["is_today"])
+        self.assertTrue(all(len(week) == 7 for month in months for week in month["weeks"]))
+        # December 2026 starts on a Tuesday, so two blank cells lead the first week.
+        self.assertEqual([c is None for c in months[11]["weeks"][0]][:3], [True, True, False])
 
 
 if __name__ == "__main__":

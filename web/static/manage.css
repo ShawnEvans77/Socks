@@ -1,0 +1,180 @@
+/* Employees, pay periods and days off. Shared classes live in style.css. */
+
+.num-text { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+
+/* ── Employees ── */
+
+.people { --people-cols: minmax(150px, 1.1fr) 110px 120px minmax(300px, 2.4fr) 236px; }
+.people-head, .person {
+  display: grid; grid-template-columns: var(--people-cols);
+  align-items: center; column-gap: var(--s4);
+  padding-inline: var(--s5);
+}
+.people-head {
+  height: 40px; border-bottom: 1px solid var(--rule);
+  color: var(--ink-2); font-size: var(--text-sm); font-weight: 500;
+}
+.person { min-height: 64px; padding-block: var(--s3); }
+.person-name { font-size: var(--text-md); font-weight: 600; overflow-wrap: anywhere; }
+.person-dept { display: grid; line-height: 1.35; }
+.person-emplid .missing { color: var(--error); font-weight: 600; }
+.person-week { display: flex; align-items: center; gap: var(--s4); min-width: 0; }
+.person-week > :first-child { flex: 1; min-width: 0; }
+.person-hours { flex: none; min-width: 5.5ch; text-align: right; white-space: nowrap; }
+.person-actions { justify-content: flex-end; flex-wrap: nowrap; }
+
+@media (max-width: 960px) {
+  .people-head { display: none; }
+  .person {
+    grid-template-columns: 1fr auto; row-gap: var(--s2);
+    padding-inline: var(--s4);
+  }
+  .person-name { grid-column: 1; }
+  .person-emplid { grid-column: 2; text-align: right; }
+  .person-dept { grid-column: 1 / -1; display: flex; gap: var(--s4); }
+  .person-week { grid-column: 1 / -1; }
+  .person-actions { grid-column: 1 / -1; justify-content: flex-start; margin-top: var(--s1); }
+}
+@media (max-width: 640px) {
+  .person-actions .btn { flex: 1; justify-content: center; }
+}
+
+/* ── Pay periods ── */
+
+.add-period summary, .bulk-delete summary { cursor: pointer; list-style: none; }
+.add-period summary::-webkit-details-marker, .bulk-delete summary::-webkit-details-marker { display: none; }
+.add-period:not([open]) .when-open, .add-period[open] .when-closed { display: none; }
+/* The summary is the page's button, so it sits up in the page head. */
+.periods { position: relative; }
+.add-period summary { position: absolute; right: 0; bottom: calc(100% + var(--s5)); }
+.add-period:not([open]) { padding: 0; border: 0; }
+.add-period form { display: grid; gap: var(--s4); }
+
+.earlier summary {
+  display: flex; align-items: center; min-height: 44px; padding-inline: var(--s5);
+  color: var(--ink-2); font-weight: 500; cursor: pointer;
+}
+.earlier summary:hover { color: var(--ink); text-decoration: underline; }
+.earlier { border-bottom: 1px solid var(--rule); }
+.earlier[open] summary { border-bottom: 1px solid var(--rule); }
+.earlier .row:last-child { border-bottom: 0; }
+.earlier + section .ledger-year { border-top: 0; }
+.period-fields { grid-template-columns: 110px repeat(auto-fit, minmax(min(170px, 100%), 1fr)); }
+@media (max-width: 640px) { .period-fields { grid-template-columns: 1fr; } }
+
+.restore-row { justify-content: space-between; flex-wrap: wrap; padding-inline: var(--s5); border-top: 1px solid var(--rule); }
+.restore-row p { max-width: 62ch; }
+
+.ledger { border-top: 1px solid var(--rule); }
+.ledger-year {
+  padding: var(--s2) var(--s5);
+  background: var(--sunken); border-bottom: 1px solid var(--rule);
+  font-size: var(--text-base); font-weight: 600; color: var(--ink-2);
+}
+.ledger section + section .ledger-year { border-top: 1px solid var(--rule); }
+.ledger .row {
+  display: grid; align-items: center; column-gap: var(--s4);
+  grid-template-columns: 3ch minmax(150px, 1.4fr) minmax(0, 1.6fr) auto;
+  min-height: 52px; padding-inline: var(--s5);
+  scroll-margin-block: 25vh;
+}
+.ledger section:last-child .row:last-child { border-bottom: 0; }
+.period-number { font-family: var(--font-display); font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+.period-range { font-family: var(--font-display); font-size: var(--text-md); font-variant-numeric: tabular-nums; display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); }
+.period-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--s4); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.period-actions { justify-content: flex-end; flex-wrap: nowrap; gap: 0; }
+.row.is-past { color: var(--ink-2); }
+.row.is-past .period-number { font-weight: 400; }
+.row.is-current { background: var(--sunken); }
+.row.is-current .period-dates { color: var(--ink); }
+
+.backup-note { border-top: 1px solid var(--rule); }
+
+.bulk-delete { border-top: 1px solid var(--rule); }
+.bulk-delete summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--ink-2); }
+.bulk-delete summary:hover { color: var(--ink); text-decoration: underline; }
+.bulk-delete form { margin-top: var(--s4); }
+.bulk-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3) var(--s5); }
+.bulk-fields .field { min-width: 120px; }
+.bulk-fields .check { max-width: 46ch; }
+
+@media (max-width: 760px) {
+  .ledger-year, .earlier summary { padding-inline: var(--s4); }
+  .ledger .row {
+    grid-template-columns: 3ch minmax(0, 1fr) auto; row-gap: 0;
+    padding: var(--s2) var(--s4);
+  }
+  .period-range { grid-column: 2 / -1; }
+  .period-dates { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; }
+  .period-actions { grid-column: 3; grid-row: 2; }
+  .restore-row { padding-inline: var(--s4); }
+}
+
+/* ── Small edit pages ── */
+
+.sheet.narrow { max-width: 560px; }
+.form-actions { display: flex; gap: var(--s2); }
+.current-date { margin-bottom: var(--s4); font-family: var(--font-display); font-size: var(--text-md); }
+.sheet.narrow .alert { margin-bottom: var(--s4); }
+
+/* ── Days off ── */
+
+.year-nav { display: flex; align-items: center; gap: var(--s4); }
+.year-now { font-family: var(--font-display); font-size: var(--text-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.calendar {
+  display: grid; gap: var(--s6) var(--s6);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 224px), 1fr));
+}
+.month h2 { margin-bottom: var(--s2); font-size: var(--text-md); font-weight: 600; }
+.weekdays, .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.weekdays { margin-bottom: 2px; color: var(--ink-2); font-size: var(--text-sm); text-align: center; }
+.week + .week { margin-top: 2px; }
+.day { display: block; margin: 0; min-width: 0; }
+
+.day-btn {
+  position: relative; display: block; width: 100%; height: 32px; padding: 0;
+  border: 0; border-radius: var(--radius); background: none; color: var(--ink);
+  font: inherit; font-family: var(--font-display); font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.day-btn:hover { background: var(--rule); }
+.day-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; z-index: 1; }
+.day-btn.is-off { background: var(--ink); color: var(--sheet); font-weight: 600; }
+.day-btn.is-off:hover { background: var(--ink-2); }
+.day-btn.is-today { box-shadow: inset 0 0 0 2px var(--ink); }
+.day-btn.is-off.is-today { box-shadow: inset 0 0 0 2px var(--sheet), 0 0 0 2px var(--ink); }
+.day-btn.starts-period::before {
+  content: ""; position: absolute; left: -2px; top: 4px; bottom: 4px; width: 2px;
+  background: var(--rule-strong); border-radius: 1px;
+}
+
+.calendar-key {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s2);
+  margin-top: var(--s5); font-size: var(--text-sm);
+}
+.key { display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-left: var(--s3); }
+.key:first-child { margin-left: 0; }
+.key-off { background: var(--ink); }
+.key-today { box-shadow: inset 0 0 0 2px var(--ink); }
+.key-start { width: 2px; height: 14px; border-radius: 1px; background: var(--rule-strong); margin-inline: calc(var(--s3) + 6px) 6px; }
+
+.daylist { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: var(--s6); }
+.daylist h2 { margin-bottom: var(--s3); font-size: var(--text-md); font-weight: 600; }
+.daylist-add form { display: grid; gap: var(--s3); justify-items: start; }
+.daylist-add .field { width: 100%; }
+.daylist-add .alert { width: 100%; }
+.daylist .row { padding-inline: 0; justify-content: space-between; }
+.entry-date { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  .daylist { grid-template-columns: 1fr; gap: var(--s5); }
+}
+@media (max-width: 640px) {
+  .day-btn { height: 44px; }
+  .weekdays, .week { gap: 0; }
+}
+@media (forced-colors: active) {
+  .day-btn.is-off { outline: 2px solid CanvasText; }
+  .day-btn.is-today { outline: 2px dashed CanvasText; }
+}

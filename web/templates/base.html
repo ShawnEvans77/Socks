@@ -1,37 +1,66 @@
+{% set section = {
+  'home': 'home', 'timesheet': 'home', 'make_timesheet': 'home',
+  'employees': 'employees', 'new_employee': 'employees', 'create_employee': 'employees', 'edit_employee': 'employees', 'update_employee': 'employees',
+  'pay_periods': 'pay_periods', 'add_pay_period': 'pay_periods', 'edit_pay_period': 'pay_periods', 'update_pay_period': 'pay_periods',
+  'days_off': 'days_off', 'add_day_off': 'days_off', 'edit_day_off': 'days_off', 'update_day_off': 'days_off',
+}.get(request.endpoint) -%}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Socks{% endblock %} · Socks</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧦</text></svg>">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Timesheets{% endblock %} - Socks</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 1.5h9v10.8l4.6 3.1c3.4 2.3 2 7.1-2 7.1h-5.1C8.5 22.5 6 20 6 16z' fill='%23fff' stroke='%23565a67' stroke-width='1.5'/%3E%3Cpath d='M6.75 4.5h7.5v2.75h-7.5z' fill='%23882345'/%3E%3Cpath d='M6.75 8.5h7.5v2.75h-7.5z' fill='%23f0ae1c'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='shifts.css') }}">
+  {% block head %}{% endblock %}
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='shifts.js') }}" defer></script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
+
   <header class="topbar">
-    <a class="brand" href="{{ url_for('home') }}">socks</a>
-    <nav>
-      <a href="{{ url_for('home') }}" class="{{ 'on' if request.endpoint in ('home', 'timesheet', 'make_timesheet') }}">timesheet</a>
-      <a href="{{ url_for('employees') }}" class="{{ 'on' if request.endpoint in ('employees', 'new_employee', 'create_employee', 'edit_employee', 'update_employee') }}">employees</a>
-      <a href="{{ url_for('pay_periods') }}" class="{{ 'on' if request.endpoint in ('pay_periods', 'add_pay_period', 'edit_pay_period', 'update_pay_period') }}">pay periods</a>
-      <a href="{{ url_for('days_off') }}" class="{{ 'on' if request.endpoint in ('days_off', 'add_day_off', 'edit_day_off', 'update_day_off') }}">days off</a>
-    </nav>
+    <div class="topbar-inner">
+      <a class="brand" href="{{ url_for('home') }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="mark-knit" stroke-width="1.5" d="M6 1.5h9v10.8l4.6 3.1c3.4 2.3 2 7.1-2 7.1h-5.1C8.5 22.5 6 20 6 16z"/>
+          <path class="mark-maroon" d="M5.25 4.5h10.5v2.75H5.25z"/>
+          <path class="mark-gold" d="M5.25 8.5h10.5v2.75H5.25z"/>
+        </svg>
+        <span>Socks</span>
+      </a>
+      <nav aria-label="Main">
+        {% for endpoint, label in [('home', 'Timesheets'), ('employees', 'Employees'), ('pay_periods', 'Pay periods'), ('days_off', 'Days off')] %}
+          <a href="{{ url_for(endpoint) }}"{% if section == endpoint %} aria-current="{{ 'page' if request.endpoint == endpoint else 'true' }}"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    </div>
   </header>
 
-  <main>
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, message in messages %}
-        <div class="alert {{ category }}" role="status">{{ '✔' if category == 'success' else '✘' }} {{ message }}</div>
-      {% endfor %}
-    {% endwith %}
+  {% set messages = get_flashed_messages(with_categories=true) %}
+  <main id="main" tabindex="-1">
+    {% for category, message in messages if category != 'success' %}
+      <p class="alert {{ category }}" role="alert">{{ message }}</p>
+    {% endfor %}
     {% block content %}{% endblock %}
   </main>
 
-  <script>
-    var firstProblem = document.querySelector(".day.has-error, .card.has-error, .field.has-error");
-    if (firstProblem) { firstProblem.scrollIntoView({ block: "center" }); }
-  </script>
+  <div class="toasts" role="status">
+    {% for category, message in messages if category == 'success' %}
+      <div class="toast"><span>{{ message }}</span><button type="button">Dismiss</button></div>
+    {% endfor %}
+  </div>
 
-  <footer>socks · timesheets for Brooklyn College part-timers · runs only on this computer</footer>
+  <dialog class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-note">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-note"></p>
+    <div class="actions">
+      <button class="btn" type="button">Cancel</button>
+      <button class="btn danger" type="button">Delete</button>
+    </div>
+  </dialog>
 </body>
 </html>

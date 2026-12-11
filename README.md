@@ -13,7 +13,7 @@ pip install -r requirements.txt
 
 Run every command from the `Socks` folder. Both versions share the same database and the same `timesheets` folder.
 
-The first time you run either version, Socks creates `resources/database/socks.db` from `starter.db`, which comes with the 2026-27 pay periods and days off but no employees. Add yourself on the **employees** tab or with `py -m crud.crud`. Your `socks.db` and your timesheets stay on your computer and are never committed.
+The first time you run either version, Socks creates `resources/database/socks.db` from `starter.db`, which comes with the 2026-27 pay periods and days off but no employees. Add yourself on the **Employees** page or with `py -m crud.crud`. Your `socks.db` and your timesheets stay on your computer and are never committed.
 
 ## Run the web app
 ```sh
@@ -26,39 +26,41 @@ Your browser opens to http://127.0.0.1:5050/.
 - It only listens on this computer. There is no login, so don't expose it to a network.
 
 ### Make a timesheet
-1. On the **timesheet** tab, click your name.
-2. **Pay period.** The current pay period is picked for you. Choose another one from the list if you need to.
-3. **Anything different this pay period?** Leave it on **Nope, normal schedule** if you worked your usual hours.
+1. On the home page, click your name. The current pay period and its due date are at the top.
+2. The whole pay period opens already filled in with your saved schedule. If you worked your usual hours, press **Make timesheet** and you are done.
 
 ![Timesheet page with a normal schedule](docs/screenshots/timesheet.png)
 
-If something changed, pick **Yes, something changed** to see every day in the pay period:
-- **Worked it** / **Off**: the day goes on the timesheet as scheduled.
-- **Missed it**: the day is left off.
-- **Different hours** / **I worked**: enter the hours you actually worked, with an optional second shift.
-- Split-shift days also let you tick off a single missed shift.
+If something was different, change only those days. They turn gold.
+- **Type the hours.** `9-5`, `930-12`, `1pm to 4pm` and `noon-4` all work. Use a comma for a split day: `12-2, 2:15-5:15`. The bar updates as you type. Enter moves to the next day.
+- **Or use the bar.** Drag on an empty day to draw a shift, drag a bar to move it, or drag its edge to resize it. It snaps to 15 minutes.
+- **Didn't work** takes a day off the timesheet. **Reset** puts the scheduled hours back.
 
 ![Timesheet page with changes](docs/screenshots/timesheet-changes.png)
 
-4. Press **Make my timesheet**. You get your total hours, hours per week, the due date and the pay date, plus the PDF to download or open.
+You get your total hours, hours per week, the due date and the pay date, plus the PDF to download or open.
 
 ![Timesheet ready page](docs/screenshots/result.png)
 
 Saved timesheets are listed on the home page, where you can open, download or delete them.
 
 ### Employees, pay periods and days off
-These tabs replace the CRUD menu.
+These pages replace the CRUD menu.
 
-- **employees**: add an employee, or edit their EMPLID, budget, hourly pay rate and weekly schedule (split shifts included).
-- **pay periods**: add, edit or delete pay periods. The end date is filled in 14 days after the start.
-- **days off**: add holidays and other days when nobody is paid for scheduled hours.
+- **Employees**: add an employee, or edit their EMPLID, budget, hourly pay rate and weekly schedule. Hours are entered the same way as on a timesheet, and **Copy** repeats one day's hours on other days.
+- **Pay periods**: add, edit or delete pay periods. The next number and dates are filled in for you, and the end date is always the last of 14 days.
+- **Days off**: a calendar of holidays and other days when nobody is paid for scheduled hours. Click a day to add it, or click a day off to remove it.
+
+![Weekly schedule editor](docs/screenshots/schedule.png)
 
 ![Employees page](docs/screenshots/employees.png)
 
 ![Pay periods page](docs/screenshots/pay-periods.png)
 
+![Days off calendar](docs/screenshots/days-off.png)
+
 #### Pay period backup
-`resources/database/starter.db` holds the standard pay periods (#4 to #26, 04/05/2026 to 02/20/2027). If pay periods get deleted by accident, the **Backup** card on the pay periods page puts the missing ones back. It never changes pay periods you already have. Deleting a whole year sits at the bottom of the page and asks you to tick a box and confirm first.
+`resources/database/starter.db` holds the standard pay periods (#4 to #26, 04/05/2026 to 02/20/2027). If pay periods get deleted by accident, a **Restore** button appears on the pay periods page and puts the missing ones back. It never changes pay periods you already have. Deleting a whole year sits at the bottom of the page and asks you to tick a box and confirm first.
 
 ## Run the command line app
 ```sh

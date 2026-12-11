@@ -1,23 +1,32 @@
 {% extends "base.html" %}
 {% block title %}Edit pay period {{ period.pay_period }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='manage.css') }}">{% endblock %}
 {% block content %}
-<a class="back" href="{{ url_for('pay_periods') }}">← Pay periods</a>
-<h1 class="hero">pay period <span class="mark">#{{ period.pay_period }}</span></h1>
+<div class="page-head">
+  <div>
+    <a class="back" href="{{ url_for('pay_periods') }}">Pay periods</a>
+    <h1>Pay period {{ period.pay_period }}</h1>
+  </div>
+</div>
 
-<section class="card {{ 'has-error' if error }}">
-  <p class="muted">Currently {{ period.start_date }} → {{ period.end_date }}. The end date is always 14 days from the start.</p>
-  <form method="post" action="{{ url_for('update_pay_period') }}" novalidate>
-    <input type="hidden" name="period" value="{{ period.pay_period }}">
+<form class="sheet narrow" method="post" action="{{ url_for('update_pay_period') }}" novalidate data-dirty-guard>
+  <input type="hidden" name="period" value="{{ period.pay_period }}">
+  <div class="sheet-section">
+    {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
     <div class="fields">
-      <label class="field">Start date <input type="date" name="start" value="{{ values.start }}"></label>
-      <label class="field">Timesheet due <input type="date" name="due" value="{{ values.due }}"></label>
-      <label class="field">Pay date <input type="date" name="pay" value="{{ values.pay }}"></label>
+      <div class="field {{ 'has-error' if error }}">
+        <label for="pp-start">Start date</label>
+        <input id="pp-start" type="date" name="start" value="{{ values.start }}" data-period-start>
+        <p class="hint">Ends <output data-period-end for="pp-start">{{ end_text }}</output>, the 14th day.</p>
+      </div>
+      <div class="field"><label for="pp-due">Timesheet due</label><input id="pp-due" type="date" name="due" value="{{ values.due }}"></div>
+      <div class="field"><label for="pp-pay">Pay date</label><input id="pp-pay" type="date" name="pay" value="{{ values.pay }}"></div>
     </div>
-    {% if error %}<p class="field-error" role="alert">✘ {{ error }}</p>{% endif %}
-    <p class="actions">
-      <a class="btn" href="{{ url_for('pay_periods') }}">Cancel</a>
-      <button class="btn primary" type="submit">Save changes</button>
-    </p>
-  </form>
-</section>
+  </div>
+  <div class="sheet-section actions form-actions">
+    <button class="btn primary" type="submit">Save pay period</button>
+    <a class="btn quiet" href="{{ url_for('pay_periods') }}">Cancel</a>
+  </div>
+</form>
+<script src="{{ url_for('static', filename='manage.js') }}" defer></script>
 {% endblock %}

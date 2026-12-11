@@ -1,50 +1,105 @@
 {% extends "base.html" %}
-{% block title %}Days off{% endblock %}
+{% block title %}Days off {{ year }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='manage.css') }}">{% endblock %}
 {% block content %}
-<h1 class="hero">days off</h1>
-<p class="lead">Holidays and closed days. Nobody gets scheduled hours on these dates.</p>
+<div class="page-head">
+  <h1>Days off</h1>
+  <nav class="year-nav" aria-label="Choose a year">
+    {% if prev_year %}<a class="btn small" rel="prev" href="{{ url_for('days_off', year=prev_year) }}">{{ prev_year }}</a>{% endif %}
+    <strong class="year-now" aria-current="page">{{ year }}</strong>
+    {% if next_year %}<a class="btn small" rel="next" href="{{ url_for('days_off', year=next_year) }}">{{ next_year }}</a>{% endif %}
+  </nav>
+</div>
 
-<section class="card {{ 'has-error' if error }}">
-  <h2>Add a day off</h2>
-  <form class="inline" method="post" action="{{ url_for('add_day_off') }}" novalidate>
-    <label class="field">Date <input type="date" name="date" value="{{ value }}"></label>
-    <button class="btn primary" type="submit">+ Add day off</button>
-  </form>
-  {% if error %}<p class="field-error" role="alert">✘ {{ error }}</p>{% endif %}
-</section>
+<div class="sheet">
+  <form id="add-day" method="post" action="{{ url_for('add_day_off') }}"><input type="hidden" name="year" value="{{ year }}"></form>
 
-{% if entries %}
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Date</th><th>Day</th><th></th></tr></thead>
-      <tbody>
-        {% for entry in entries %}
-          <tr>
-            <td><strong>{{ entry.date }}</strong></td>
-            <td>{{ entry.weekday }}</td>
-            <td class="actions">
-              <a class="btn small" href="{{ url_for('edit_day_off', date=entry.date) }}">Change</a>
-              <form method="post" action="{{ url_for('delete_day_off') }}" onsubmit="return confirm('Permanently delete the day off on {{ entry.date }}?')">
-                <input type="hidden" name="date" value="{{ entry.date }}">
-                <button class="btn small danger" type="submit">Delete</button>
-              </form>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  <div class="sheet-section calendar-section">
+    <div class="calendar" data-calendar>
+      {% for month in months %}
+        <section class="month" aria-labelledby="month-{{ month.number }}">
+          <h2 id="month-{{ month.number }}">{{ month.name }}</h2>
+          <div class="weekdays" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+          {% for week in month.weeks %}
+            <div class="week">
+              {% for cell in week %}
+                {% if not cell %}
+                  <span class="day blank"></span>
+                {% elif cell.is_off %}
+                  <form class="day" method="post" action="{{ url_for('delete_day_off') }}" data-confirm="Remove {{ cell.label }} from days off?" data-confirm-action="Remove" data-confirm-note="People will be scheduled on that day again. You can add it back at any time.">
+                    <input type="hidden" name="date" value="{{ cell.date }}">
+                    <input type="hidden" name="year" value="{{ year }}">
+                    <button id="d-{{ cell.id }}" class="day-btn is-off{{ ' is-today' if cell.is_today }}{{ ' starts-period' if cell.period_start }}" type="submit" aria-label="Remove {{ cell.label }} from days off"{% if cell.is_today %} aria-current="date"{% endif %}{% if cell.period_start %} title="Pay period {{ cell.period_start }} starts"{% endif %}>{{ cell.day }}</button>
+                  </form>
+                {% else %}
+                  <span class="day">
+                    <button id="d-{{ cell.id }}" class="day-btn{{ ' is-today' if cell.is_today }}{{ ' starts-period' if cell.period_start }}" type="submit" form="add-day" name="date" value="{{ cell.date }}" aria-label="Add {{ cell.label }} as a day off"{% if cell.is_today %} aria-current="date"{% endif %}{% if cell.period_start %} title="Pay period {{ cell.period_start }} starts"{% endif %}>{{ cell.day }}</button>
+                  </span>
+                {% endif %}
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </section>
+      {% endfor %}
+    </div>
+    <p class="calendar-key muted">
+      <span class="key key-off" aria-hidden="true"></span>Day off
+      <span class="key key-today" aria-hidden="true"></span>Today
+      <span class="key key-start" aria-hidden="true"></span>A pay period starts
+    </p>
   </div>
 
-  <section class="card danger-zone">
-    <h2>Clear out a whole year</h2>
-    <form class="inline" method="post" action="{{ url_for('delete_day_off_year') }}" onsubmit="return confirm('Permanently delete every day off in ' + this.year.value + '?')">
-      <label class="field">Year
-        <select name="year">{% for year in years %}<option>{{ year }}</option>{% endfor %}</select>
-      </label>
-      <button class="btn danger" type="submit">Delete that year</button>
-    </form>
-  </section>
-{% else %}
-  <section class="card center"><p class="lead">No days off saved yet.</p></section>
-{% endif %}
+  <div class="sheet-section daylist">
+    <div class="daylist-add">
+      <h2>Add by date</h2>
+      <form method="post" action="{{ url_for('add_day_off') }}" novalidate>
+        <input type="hidden" name="year" value="{{ year }}">
+        {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+        <div class="field {{ 'has-error' if error }}">
+          <label for="day-date">Date</label>
+          <input id="day-date" type="date" name="date" value="{{ value }}">
+        </div>
+        <button class="btn primary" type="submit">Add day off</button>
+      </form>
+    </div>
+    <div class="daylist-list">
+      <h2>Days off in {{ year }}</h2>
+      {% if entries %}
+        <ul>
+          {% for entry in entries %}
+            <li class="row">
+              <span class="entry-date">{{ entry.weekday[:3] }}, {{ entry.short }}</span>
+              <span class="actions">
+                <a class="btn small quiet" href="{{ url_for('edit_day_off', date=entry.date) }}">Change<span class="sr-only"> {{ entry.label }}</span></a>
+                <form method="post" action="{{ url_for('delete_day_off') }}" data-confirm="Remove {{ entry.label }} from days off?" data-confirm-action="Remove" data-confirm-note="People will be scheduled on that day again. You can add it back at any time.">
+                  <input type="hidden" name="date" value="{{ entry.date }}">
+                  <input type="hidden" name="year" value="{{ year }}">
+                  <button class="btn small quiet danger" type="submit">Delete<span class="sr-only"> {{ entry.label }}</span></button>
+                </form>
+              </span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">None yet. Click a day on the calendar to add one.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if years %}
+    <details class="sheet-section bulk-delete">
+      <summary>Delete a whole year</summary>
+      <form method="post" action="{{ url_for('delete_day_off_year') }}" data-confirm="Delete every day off in {year}?" data-confirm-action="Delete year">
+        <div class="bulk-fields">
+          <div class="field">
+            <label for="del-year">Year</label>
+            <select id="del-year" name="year">{% for y in years %}<option{{ ' selected' if y|string == year|string }}>{{ y }}</option>{% endfor %}</select>
+          </div>
+          <button class="btn danger" type="submit">Delete year</button>
+        </div>
+      </form>
+    </details>
+  {% endif %}
+</div>
+<script src="{{ url_for('static', filename='manage.js') }}" defer></script>
 {% endblock %}

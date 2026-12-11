@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<section class="card center">
+<section class="message">
   <h1>{{ title }}</h1>
-  <p class="lead">{{ message }}</p>
-  <a class="btn primary" href="{{ url_for('home') }}">← Back home</a>
+  <p>{{ message }}</p>
+  <a class="btn" href="{{ url_for('home') }}">Go to timesheets</a>
 </section>
 {% endblock %}

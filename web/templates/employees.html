@@ -1,41 +1,52 @@
 {% extends "base.html" %}
+{% from "_track.html" import week_tracks %}
 {% block title %}Employees{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='manage.css') }}">{% endblock %}
 {% block content %}
-<div class="title-row">
-  <h1 class="hero">employees</h1>
-  <a class="btn primary" href="{{ url_for('new_employee') }}">+ Add an employee</a>
+<div class="page-head">
+  <h1>Employees</h1>
+  <div class="actions">
+    <a class="btn primary" href="{{ url_for('new_employee') }}">Add employee</a>
+  </div>
 </div>
 
-{% if not employees %}
-  <section class="card center"><p class="lead">Nobody here yet.</p></section>
-{% endif %}
-
-{% for employee in employees %}
-  <section class="card">
-    <div class="title-row">
-      <h2>{{ employee.name }}</h2>
-      <span class="actions">
-        <a class="btn small" href="{{ url_for('edit_employee', name=employee.name) }}">Edit</a>
-        <a class="btn small primary" href="{{ url_for('timesheet', employee=employee.name) }}">Timesheet →</a>
-      </span>
+{% if not rows %}
+  <div class="sheet">
+    <div class="empty">
+      <h2>No employees yet</h2>
+      <p>Add the people you make timesheets for. Each one gets a weekly schedule, an EMPLID and a pay rate.</p>
+      <a class="btn primary" href="{{ url_for('new_employee') }}">Add employee</a>
     </div>
-    <p>
-      <span class="tag">EMPLID {{ employee.emplid or 'not set' }}</span>
-      <span class="tag">Dept {{ dept_prefix }}-{{ employee.budget }}</span>
-      <span class="tag">${{ employee.pay_rate }}/hr</span>
-    </p>
-    <div class="week">
-      {% for segments in employee.schedule %}
-        <div class="week-day {{ 'works' if segments else 'rest' }}">
-          <span class="day-name">{{ weekdays[loop.index0][:3] }}</span>
-          {% if segments %}
-            {% for start, end in segments %}<span class="week-shift">{{ start }} – {{ end }}</span>{% endfor %}
-          {% else %}
-            <span class="muted">Off</span>
-          {% endif %}
-        </div>
+  </div>
+{% else %}
+  <div class="sheet people">
+    <div class="people-head" aria-hidden="true">
+      <span>Name</span><span>EMPLID</span><span>Dept and rate</span><span>Weekly schedule</span><span></span>
+    </div>
+    <ul>
+      {% for row in rows %}
+        {% set employee = row.employee %}
+        <li class="row person">
+          <h2 class="person-name">{{ employee.name }}</h2>
+          <p class="person-emplid">
+            <span class="sr-only">EMPLID </span>
+            {% if employee.emplid %}<span class="num-text">{{ employee.emplid }}</span>{% else %}<strong class="missing">EMPLID missing</strong>{% endif %}
+          </p>
+          <p class="person-dept">
+            <span class="num-text"><span class="sr-only">Department </span>{{ dept_prefix }}-{{ employee.budget }}</span>
+            <span class="num-text muted">${{ employee.pay_rate }}/hr</span>
+          </p>
+          <div class="person-week">
+            {{ week_tracks(employee.schedule) }}
+            <p class="person-hours num-text">{{ row.hours }} <span class="muted">h/week</span></p>
+          </div>
+          <div class="actions person-actions">
+            <a class="btn small quiet" href="{{ url_for('edit_employee', name=employee.name) }}">Edit<span class="sr-only"> {{ employee.name }}</span></a>
+            <a class="btn small" href="{{ url_for('timesheet', employee=employee.name) }}">Make timesheet<span class="sr-only"> for {{ employee.name }}</span></a>
+          </div>
+        </li>
       {% endfor %}
-    </div>
-  </section>
-{% endfor %}
+    </ul>
+  </div>
+{% endif %}
 {% endblock %}

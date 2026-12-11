@@ -1,56 +1,84 @@
 {% extends "base.html" %}
-{% block title %}Timesheet{% endblock %}
-{% block content %}
-<h1 class="hero">timesheet generator</h1>
+{% block title %}Timesheets{% endblock %}
 
-{% if current %}
-  <p class="lead">Current pay period: <strong class="pill">#{{ current }}</strong> <strong>{{ current_range }}</strong></p>
-{% elif has_periods %}
-  <div class="alert warn">⚠ Today isn't inside any saved pay period. You can still pick one on the next screen.</div>
-{% else %}
-  <div class="alert warn">⚠ No pay periods are set up yet. <a href="{{ url_for('pay_periods') }}">Add a pay period</a> first.</div>
+{% macro due(days) -%}
+  {%- if days == 0 %}today{% elif days == 1 %}tomorrow{% elif days > 1 %}{{ days }} days left{% elif days == -1 %}yesterday{% else %}{{ -days }} days ago{% endif -%}
+{%- endmacro %}
+
+{% macro saved_sheet(sheet) %}
+  <li class="row saved">
+    <span class="saved-what">
+      {% if sheet.range %}
+        <span class="saved-who">{{ sheet.owner or sheet.name }}</span>
+        <span class="saved-range">{{ sheet.range }}</span>
+      {% else %}
+        <span class="saved-who">{{ sheet.name }}</span>
+      {% endif %}
+    </span>
+    <span class="saved-when muted">Saved {{ sheet.saved_text }}</span>
+    <span class="actions">
+      <a class="btn small quiet" href="{{ url_for('timesheet_file', file_name=sheet.name, v=sheet.version) }}" target="_blank" rel="noopener" aria-label="Open {{ sheet.name }}">Open</a>
+      <a class="btn small quiet" href="{{ url_for('timesheet_file', file_name=sheet.name, download=1) }}" aria-label="Download {{ sheet.name }}">Download</a>
+      <form method="post" action="{{ url_for('delete_timesheet') }}" data-confirm="Delete {{ sheet.name }}?" data-confirm-action="Delete">
+        <input type="hidden" name="file_name" value="{{ sheet.name }}">
+        <button class="btn small quiet danger" type="submit" aria-label="Delete {{ sheet.name }}">Delete</button>
+      </form>
+    </span>
+  </li>
+{% endmacro %}
+
+{% block content %}
+<div class="home-head">
+  <h1>Timesheet generator</h1>
+  {% if period %}
+    <p class="home-period">{{ 'Current pay period' if period.number == current else 'Pay period' }}: <strong>#{{ period.number }}, {{ period.range }}</strong></p>
+    {% if period.due %}<p class="muted">Due {{ period.due }} ({{ due(period.days_left) }})</p>{% endif %}
+    {% if period.number != current %}
+      {% if current %}<p><a href="{{ url_for('home') }}">Back to the current pay period</a></p>
+      {% else %}<p>Today isn't inside any saved pay period. <a href="{{ url_for('pay_periods') }}">Add one</a></p>{% endif %}
+    {% endif %}
+  {% endif %}
+</div>
+{% if still_due %}
+  <p class="alert warn">Timesheets for {{ still_due.range }} are due {{ 'today' if still_due.days_left == 0 else 'tomorrow' if still_due.days_left == 1 else still_due.due }}. <a href="{{ url_for('home', period=still_due.number) }}">Make those instead</a></p>
 {% endif %}
 
-{% if employees %}
-  <div class="people">
-    {% for employee in employees %}
-      <a class="person" href="{{ url_for('timesheet', employee=employee.name) }}">
-        <span class="person-name">{{ employee.name }}</span>
-        <span class="person-meta">{% if employee.emplid %}EMPLID {{ employee.emplid }}{% else %}EMPLID needed{% endif %}</span>
-        <span class="person-go">Start →</span>
-      </a>
-    {% endfor %}
-  </div>
-{% else %}
-  <section class="card center">
-    <h2>No employees yet</h2>
-    <p class="lead">Add someone and their weekly schedule to get started.</p>
-    <a class="btn primary" href="{{ url_for('new_employee') }}">+ Add an employee</a>
+{% if not employees or not period %}
+  <section class="sheet empty">
+    {% if not employees %}
+      <h2>No employees yet</h2>
+      <p>Add someone with their weekly schedule, then make their timesheet here.</p>
+      <a class="btn primary" href="{{ url_for('new_employee') }}">Add an employee</a>
+    {% else %}
+      <h2>No pay periods yet</h2>
+      <p>A timesheet covers one pay period, so add the dates from the payroll calendar first.</p>
+      <a class="btn primary" href="{{ url_for('pay_periods') }}">Add a pay period</a>
+    {% endif %}
   </section>
+{% else %}
+  <ul class="people-cards" aria-label="Employees">
+    {% for person in employees %}
+      <li>
+        <a class="person-card" href="{{ url_for('timesheet', employee=person.name, period=period.number) }}">
+          <span class="person-card-name">{{ person.name }}</span>
+          <span class="person-card-id">{{ 'EMPLID ' ~ person.emplid if person.emplid else 'EMPLID needed' }}</span>
+          <span class="person-card-go">Start timesheet</span>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
 {% endif %}
 
 {% if timesheets %}
-  <h2 class="section-title">Saved timesheets</h2>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>File</th><th>Saved</th><th></th></tr></thead>
-      <tbody>
-        {% for sheet in timesheets %}
-          <tr>
-            <td><strong>{{ sheet.name }}</strong></td>
-            <td>{{ sheet.saved }}</td>
-            <td class="actions">
-              <a class="btn small" href="{{ url_for('timesheet_file', file_name=sheet.name, v=sheet.version) }}" target="_blank" rel="noopener">Open</a>
-              <a class="btn small" href="{{ url_for('timesheet_file', file_name=sheet.name, download=1) }}">Download</a>
-              <form method="post" action="{{ url_for('delete_timesheet') }}" onsubmit="return confirm('Permanently delete {{ sheet.name }}?')">
-                <input type="hidden" name="file_name" value="{{ sheet.name }}">
-                <button class="btn small danger" type="submit">Delete</button>
-              </form>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  <section class="saved-list">
+    <h2>Saved timesheets</h2>
+    <ul>{% for sheet in timesheets[:6] %}{{ saved_sheet(sheet) }}{% endfor %}</ul>
+    {% if timesheets|length > 6 %}
+      <details>
+        <summary>{{ timesheets|length - 6 }} older</summary>
+        <ul>{% for sheet in timesheets[6:] %}{{ saved_sheet(sheet) }}{% endfor %}</ul>
+      </details>
+    {% endif %}
+  </section>
 {% endif %}
 {% endblock %}

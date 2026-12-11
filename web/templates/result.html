@@ -1,52 +1,53 @@
 {% extends "base.html" %}
-{% block title %}Timesheet ready{% endblock %}
+{% from "_track.html" import track %}
+{% block title %}{{ employee.name }}, {{ dates.range }}{% endblock %}
 {% block content %}
-<h1 class="hero">✔ timesheet <span class="mark">ready!</span></h1>
-<p class="lead"><strong>{{ employee.name }}</strong> · pay period <strong class="pill">#{{ period }}</strong> <strong>{{ period_range }}</strong></p>
-
-<div class="stats">
-  <div class="stat total"><span class="stat-num">{{ summary.total_text }}</span><span class="stat-label">Total hours</span></div>
-  {% for text in summary.week_texts %}
-    <div class="stat"><span class="stat-num">{{ text }}</span><span class="stat-label">Week {{ loop.index }}</span></div>
-  {% endfor %}
-  <div class="stat"><span class="stat-num small">{{ due_date or 'Not set' }}</span><span class="stat-label">Due in payroll</span></div>
-  <div class="stat"><span class="stat-num small">{{ pay_date or 'Not set' }}</span><span class="stat-label">Pay day</span></div>
+<div class="page-head">
+  <div>
+    <a class="back" href="{{ url_for('home', period=period) }}">Timesheets</a>
+    <h1>{{ employee.name }}</h1>
+    <p class="muted">{{ dates.range }}, saved as {{ file_name }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('timesheet', employee=employee.name, period=period) }}">Start over</a>
+    <a class="btn primary" href="{{ url_for('timesheet_file', file_name=file_name, download=1) }}">Download PDF</a>
+  </div>
 </div>
 
-<div class="go-bar static">
-  <span>Saved as <strong>{{ file_name }}</strong> in the <strong>timesheets</strong> folder.</span>
-  <span class="actions">
-    <a class="btn primary big" href="{{ url_for('timesheet_file', file_name=file_name, download=1) }}">⬇ Download PDF</a>
-    <a class="btn big" href="{{ url_for('timesheet_file', file_name=file_name, v=version) }}" target="_blank" rel="noopener">Open in new tab</a>
-  </span>
+<div class="sheet result">
+  <section class="result-hours" aria-label="Hours">
+    <dl class="totals">
+      <div class="total"><dt>Total hours</dt><dd><span class="stat-num">{{ summary.total_text }}</span></dd></div>
+      <div><dt>Due</dt><dd>{% if due_date %}<time datetime="{{ due_date|date_input }}" title="{{ due_date }}">{{ due_date|day_date }}</time>{% else %}Not set{% endif %}</dd></div>
+      <div><dt>Payday</dt><dd>{% if pay_date %}<time datetime="{{ pay_date|date_input }}" title="{{ pay_date }}">{{ pay_date|day_date }}</time>{% else %}Not set{% endif %}</dd></div>
+    </dl>
+
+    {% set axis = ((weeks[0] + weeks[1])|map(attribute='worked')|list + (weeks[0] + weeks[1])|map(attribute='scheduled')|list)|track_axis %}
+    {% for week in weeks %}
+      <table class="day-ledger">
+        <caption><span>Week {{ loop.index }}</span> <span><span class="stat-num">{{ summary.week_texts[loop.index0] }}</span> hours</span></caption>
+        <colgroup><col class="day-ledger-day"><col><col class="day-ledger-hours"></colgroup>
+        <thead><tr class="sr-only"><th>Day</th><th>Worked</th><th>Hours</th></tr></thead>
+        <tbody>
+          {% for day in week %}
+            {% set state = 'missed' if day.mode == 'missed' else 'changed' if day.worked and day.changed else 'closed' if day.is_holiday else '' %}
+            <tr class="{{ state }}{{ ' off' if not day.worked }}">
+              <th scope="row"><span>{{ day.weekday[:3] }}</span> {{ day.date.strftime('%b') }} {{ day.date.day }}</th>
+              <td><div class="day-ledger-cell">
+                <div>{{ track(day.worked or (day.scheduled if state in ('missed', 'closed') else ()), state, axis) }}</div>
+                <span class="day-ledger-text" aria-hidden="true">{% if day.worked %}{{ day.worked_text }}{% elif state == 'missed' %}Missed {{ day.scheduled_text }}{% elif state == 'closed' %}Closed{% endif %}</span>
+              </div></td>
+              <td class="num">{{ day.hours_text if day.worked }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endfor %}
+  </section>
+
+  <section class="result-pdf" aria-label="PDF preview">
+    <iframe title="Preview of {{ file_name }}" src="{{ url_for('timesheet_file', file_name=file_name, v=version) }}#toolbar=0&navpanes=0&view=Fit"></iframe>
+    <a class="btn" href="{{ url_for('timesheet_file', file_name=file_name, v=version) }}" target="_blank" rel="noopener">Open PDF in a new tab</a>
+  </section>
 </div>
-
-<h2 class="section-title">What went on the timesheet</h2>
-<div class="table-wrap">
-  <table>
-    <thead><tr><th>Day</th><th>Time worked</th><th class="num">Hours</th></tr></thead>
-    <tbody>
-      {% for week in weeks %}
-        {% set week_number = loop.index %}
-        {% for day in week %}
-          <tr class="{{ '' if day.worked else 'dim' }}">
-            <td><strong>{{ day.weekday[:3] }} {{ day.date_text }}</strong></td>
-            <td>{% if day.worked %}{{ day.worked_text }}{% elif day.mode == 'missed' %}Missed{% elif day.is_holiday %}Day off / holiday{% else %}—{% endif %}</td>
-            <td class="num">{{ day.hours_text if day.worked else '' }}</td>
-          </tr>
-        {% endfor %}
-        <tr class="subtotal"><td colspan="2">Week {{ week_number }} total</td><td class="num">{{ summary.week_texts[week_number - 1] }}</td></tr>
-      {% endfor %}
-      <tr class="grand"><td colspan="2">Total</td><td class="num">{{ summary.total_text }}</td></tr>
-    </tbody>
-  </table>
-</div>
-
-<h2 class="section-title">Preview</h2>
-<iframe class="pdf" title="Timesheet preview" src="{{ url_for('timesheet_file', file_name=file_name, v=version) }}"></iframe>
-
-<p class="actions end">
-  <a class="btn" href="{{ url_for('timesheet', employee=employee.name, period=period) }}">← Redo this one</a>
-  <a class="btn" href="{{ url_for('home') }}">Make another</a>
-</p>
 {% endblock %}

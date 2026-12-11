@@ -1,18 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Change day off{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='manage.css') }}">{% endblock %}
 {% block content %}
-<a class="back" href="{{ url_for('days_off') }}">← Days off</a>
-<h1 class="hero">change <span class="mark">{{ date }}</span></h1>
+<div class="page-head">
+  <div>
+    <a class="back" href="{{ url_for('days_off', year=year) }}">Days off</a>
+    <h1>Change day off</h1>
+  </div>
+</div>
 
-<section class="card {{ 'has-error' if error }}">
-  <form method="post" action="{{ url_for('update_day_off') }}" novalidate>
-    <input type="hidden" name="old" value="{{ date }}">
-    <label class="field">New date <input type="date" name="date" value="{{ value }}"></label>
-    {% if error %}<p class="field-error" role="alert">✘ {{ error }}</p>{% endif %}
-    <p class="actions">
-      <a class="btn" href="{{ url_for('days_off') }}">Cancel</a>
-      <button class="btn primary" type="submit">Save changes</button>
-    </p>
-  </form>
-</section>
+<form class="sheet narrow" method="post" action="{{ url_for('update_day_off') }}" novalidate>
+  <input type="hidden" name="old" value="{{ date }}">
+  <input type="hidden" name="year" value="{{ year }}">
+  <div class="sheet-section">
+    {% if error %}<p class="alert error" role="alert">{{ error }}</p>{% endif %}
+    <p class="current-date">{{ long_date }}</p>
+    <div class="field {{ 'has-error' if error }}">
+      <label for="do-date">New date</label>
+      <input id="do-date" type="date" name="date" value="{{ value }}">
+    </div>
+  </div>
+  <div class="sheet-section actions form-actions">
+    <button class="btn primary" type="submit">Save day off</button>
+    <a class="btn quiet" href="{{ url_for('days_off', year=year) }}">Cancel</a>
+  </div>
+</form>
 {% endblock %}

@@ -1,0 +1,60 @@
+/* Design tokens. Maroon is a scheduled shift; gold is a change to it. */
+
+:root {
+  color-scheme: light dark;
+
+  --ground: light-dark(#efe3e8, #171216);      /* page */
+  --sheet: light-dark(#fbf5f7, #211a1f);       /* working surface */
+  --sunken: light-dark(#f3e8ec, #1b1519);      /* tracks, resting rows, table heads */
+  --rule: light-dark(#dccbd3, #3a2e35);        /* hairlines */
+  --rule-strong: light-dark(#8f7a85, #7d6b75); /* input borders */
+
+  --ink: light-dark(#23161c, #f3ecef);
+  --ink-2: light-dark(#5f4d56, #b9a8b1);       /* secondary text */
+
+  --maroon: light-dark(#882345, #a83a62);      /* shift bars, primary button */
+  --maroon-strong: light-dark(#6b1934, #bd4a74); /* hover */
+  --maroon-ink: light-dark(#882345, #f19ab8);  /* maroon as text */
+  --maroon-wash: light-dark(#f1d9e2, #3a202b);
+  --band: light-dark(#882345, #4d1c30);         /* header */
+  --on-maroon: #ffffff;
+
+  --gold: light-dark(#f0ae1c, #e3a72a);        /* changed shift bars */
+  --gold-ink: light-dark(#6e4700, #f3c766);    /* gold as text */
+  --gold-wash: light-dark(#fbe9bd, #352b15);
+  --on-gold: #241a00;
+
+  --error: light-dark(#a33400, #ff9d6e);
+  --error-wash: light-dark(#fdeee5, #38221a);
+  --ok: light-dark(#1d6a48, #7fd0a8);
+  --ok-wash: light-dark(#e6f3ec, #1a2c24);
+
+  --focus: light-dark(#2456d6, #8fb0ff);
+
+  /* Bahnschrift ships with Windows: a DIN face, so times look like a clock's. */
+  --font-display: Bahnschrift, "DIN Alternate", "Avenir Next", "Segoe UI Variable Display", system-ui, sans-serif;
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.375rem;
+  --text-xl: 2rem;
+  --text-2xl: 3rem;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 64px;
+
+  --radius: 6px;       /* controls, bars */
+  --radius-lg: 10px;   /* sheets, dialogs */
+  --control: 40px;     /* control height */
+  --page: 1080px;
+  --shadow-float: 0 8px 28px rgb(10 12 20 / 0.16); /* only for things that float */
+  --ease: 150ms ease-out;
+}
