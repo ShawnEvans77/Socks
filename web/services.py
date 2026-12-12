@@ -1,4 +1,4 @@
-"""Prompt-free timesheet logic shared by the web front end.
+"""Prompt-free timesheet logic shared by the web and terminal apps.
 
 Everything here takes plain values and returns plain values (or raises
 ``ValidationError``), so no request can leak state into another one.
@@ -278,6 +278,19 @@ def _apply_answer(day: Day, answer: dict, changes: Changes) -> None:
 
     else:
         raise ValidationError("Say what happened on this day.")
+
+
+def mark_changes(days: list[Day], changes: Changes) -> None:
+    """Note on each day what ``changes`` says, for answers collected in the terminal."""
+
+    for day in days:
+        missed_shifts = changes.missed_split_shifts.get(day.date, ())
+        if day.date in changes.extra_days:
+            day.mode = "custom"
+        elif day.date in changes.missed_days:
+            day.mode = "missed"
+        else:
+            day.skipped = {n for n, shift in enumerate(day.scheduled) if shift in missed_shifts}
 
 
 def summarize(days: list[Day], changes: Changes) -> Summary:

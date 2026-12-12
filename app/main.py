@@ -1,9 +1,9 @@
-from datetime import datetime
+import re
 from pathlib import Path
 
 from src.constants import filenames, guide
-from src.objects import sheet_writer
 from src.utils.database import DatabaseError
+from web import services
 
 from . import console
 from .work_days import WorkDaysFlow
@@ -20,8 +20,8 @@ def _step_employee() -> tuple[str, str, str]:
     console.section(1, _TOTAL_STEPS, "Employee")
 
     while True:
-        first = _prompt("First name").lower()
-        last = _prompt("Last name").lower()
+        first = " ".join(_prompt("First name").split()).lower()
+        last = " ".join(_prompt("Last name").split()).lower()
         full_name = f"{first} {last}"
         schedule_table = guide.Tables.schedule_table.value
 
@@ -59,7 +59,7 @@ def _step_pay_period() -> int:
     pay_table = guide.Tables.pay_table.value
 
     if _yn("Auto-detect current pay period?"):
-        pay_period = _detect_pay_period()
+        pay_period = services.current_pay_period(pay_table)
         if pay_period is not None:
             start = pay_table.start_date_string(pay_period)
             end = pay_table.end_date_string(pay_period)
@@ -72,23 +72,46 @@ def _step_pay_period() -> int:
         console.warn("System time falls outside all known pay periods. Switching to manual entry.")
         console.blank()
 
-    first_period = guide.PeriodLength.first_period.value
-    last_period = guide.PeriodLength.last_period.value
+    _show_periods(pay_table)
     while True:
-        raw = _prompt("Pay period", hint=f"{first_period} – {last_period}")
-        if not (raw.isascii() and raw.isdigit()):
-            console.warn("Pay period must be a number.")
+        raw = _prompt("Pay period", hint="Its number, or any date in it such as 12/3")
+        matches = _matching_periods(pay_table, raw)
+        if len(matches) != 1:
+            console.warn(
+                "More than one pay period has that date. Add the year or type its number."
+                if matches else f"{raw or 'That'} isn't in the pay periods listed above."
+            )
             continue
-        if not first_period <= int(raw) <= last_period:
-            console.warn(f"Pay period must be between {first_period} and {last_period}.")
-            continue
-        if not pay_table.has_pay_period(raw):
-            console.warn(f"Pay period {raw} hasn't been set up yet.")
-            continue
-
-        pay_period = int(raw)
+        pay_period = matches[0]
         console.success(f"Pay period {console.color(pay_period, console.Color.BOLD)} selected.")
         return pay_period
+
+
+def _show_periods(pay_table) -> None:
+    periods = sorted(pay_table.get_pay_dict().items(), key=lambda item: item[1][0])
+    for number, (start, end) in periods:
+        dates = f"{start:%m/%d/%Y}  →  {end:%m/%d/%Y}"
+        print(f"  {console.color(f'{number:>3}', console.Color.BOLD)}  "
+              f"{console.color(dates, console.Color.DIM)}")
+    console.blank()
+
+
+def _matching_periods(pay_table, raw: str) -> list[int]:
+    """The pay periods a typed number ("19") or date ("12/3", "12/3/2026") means."""
+
+    if raw.isascii() and raw.isdigit():
+        return [int(raw)] if pay_table.has_pay_period(raw) else []
+    typed = re.fullmatch(r"([0-9]{1,2})/([0-9]{1,2})(?:/([0-9]{4}))?", raw)
+    if not typed:
+        return []
+    month, day, year = (int(part) if part else None for part in typed.groups())
+    return [
+        number for number in sorted(pay_table.get_pay_dict())
+        if any(
+            (date.month, date.day) == (month, day) and year in (None, date.year)
+            for date in pay_table.get_period_dates(number)
+        )
+    ]
 
 
 def _step_work_days(first: str, last: str, pay_period: int) -> None:
@@ -99,42 +122,57 @@ def _step_work_days(first: str, last: str, pay_period: int) -> None:
     flow.run(first, last, pay_period)
 
 
-def _generate(first: str, last: str, pay_period: int, emplid: str) -> str:
+def _generate(first: str, last: str, pay_period: int) -> str:
     console.blank()
     console.rule("═")
     print(f"  {console.color('Generating timesheet...', console.Color.BOLD, console.Color.WHITE)}")
     console.rule("═")
     console.blank()
 
-    input_pdf = Path(filenames.asset_folder) / filenames.pdf_input_folder / filenames.starting_pdf
-    sheet = sheet_writer.SheetWriter(str(input_pdf), last, first, pay_period, emplid)
-    sheet.write_timesheet()
+    # Same steps as the web app, so both always make the same timesheet.
+    schedule_table = guide.Tables.schedule_table.value
+    pay_table = guide.Tables.pay_table.value
+    name = f"{first} {last}"
+    employee = services.find_employee(schedule_table.db.list_employees(), name)
+    changes = services.Changes(
+        schedule_table.get_missed_days(name),
+        schedule_table.get_missed_split_shifts(name),
+        schedule_table.get_extra_days(name),
+    )
+    days = services.build_days(pay_table, employee.schedule, pay_period)
+    services.mark_changes(days, changes)
 
-    file_name = f"{last.capitalize()}_Timesheet_{pay_period}.pdf"
-    sheet.output_timesheet(file_name)
+    template = Path(filenames.asset_folder) / filenames.pdf_input_folder / filenames.starting_pdf
+    pdf = services.generate_timesheet(
+        template, employee, pay_period, pay_table, schedule_table, changes
+    )
+    file_name = services.timesheet_file_name(employee.name, pay_period)
+    folder = Path(filenames.output_folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / file_name).write_bytes(pdf)
+
+    summary = services.summarize(days, changes)
+    weeks = ", ".join(
+        f"week {number}: {hours:g}" for number, hours in enumerate(summary.week_totals, start=1)
+    )
+    total = console.color(f"{summary.total:g} hours", console.Color.BOLD)
+    console.success(f"{total}  ({weeks})")
+    for _, line in services.describe_changes(days):
+        console.info(line)
     return file_name
-
-
-def _detect_pay_period() -> int | None:
-    now = datetime.now()
-    for pay_period, (start, end) in guide.Tables.pay_table.value.get_pay_dict().items():
-        if start <= now <= end:
-            return int(pay_period)
-    return None
 
 
 def main() -> None:
     console.banner()
     step = 1
     first = last = None
-    emplid = ""
     pay_period = None
 
     try:
         while True:
             try:
                 if step == 1:
-                    first, last, emplid = _step_employee()
+                    first, last, _ = _step_employee()
                     step = 2
                 elif step == 2:
                     pay_period = _step_pay_period()
@@ -142,7 +180,11 @@ def main() -> None:
                 else:
                     _step_work_days(first, last, pay_period)
                     try:
-                        file_name = _generate(first, last, pay_period, emplid)
+                        file_name = _generate(first, last, pay_period)
+                    except OSError:
+                        console.warn("The timesheet could not be saved. If it's open in another "
+                                     "program, close it and try again.")
+                        return
                     except (DatabaseError, ValueError) as exc:
                         console.warn(f"The timesheet could not be made: {exc}")
                         console.info("Fix it with py -m crud.crud, then try again.")

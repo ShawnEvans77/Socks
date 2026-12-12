@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { ApiError, fromIso, post, useData, type Day, type Made, type Period, type PeriodChoice, type Refusal, type Sheet } from '../api'
+import { ApiError, fromIso, post, useData, type Day, type Made, type Period, type Refusal, type Sheet } from '../api'
 import { DayTile, Hours, isBlank, isReady, sameLabel, type Look } from '../days'
-import { Sock } from '../Sock'
+import { PeriodBox } from '../PeriodBox'
+import { HangingSocks } from '../Sock'
 import { addHours, readDay, sayHours, toHours, type Times } from '../time'
 import { Field, focusFirstError, Icon, Loading, Rolling, Trouble } from '../ui'
 
@@ -59,7 +60,7 @@ export function TimesheetPage() {
 function Who({ name, period, onChange }: { name: string; period?: Period; onChange?: string }) {
   return (
     <>
-      <span className="hang"><i /><Sock name={name} size={170} /></span>
+      <HangingSocks names={[name]} size={170} />
       <p className="who">
         <strong>{name}</strong>{period && <span>{period.range}</span>}
         {onChange && <Link className="link" to={onChange} aria-label="Change pay period">Change</Link>}
@@ -69,34 +70,22 @@ function Who({ name, period, onChange }: { name: string; period?: Period; onChan
 }
 
 function PickPeriod({ sheet }: { sheet: Sheet }) {
-  const { near, all } = sheet.choices
-  const name = sheet.employee.name
-  const to = (choice: PeriodChoice) => `/timesheet?${new URLSearchParams({ employee: name, period: String(choice.number) })}`
+  const navigate = useNavigate()
+  const { employee, period, choices: { near, all } } = sheet
+  const choices = all.length ? all : near
+  const to = (number: number) => `/timesheet?${new URLSearchParams({ employee: employee.name, period: String(number) })}`
   return (
     <section className="page ask">
-      <title>{`${name}, pay period - Socks`}</title>
-      <Who name={name} />
-      <h1 className="display">{near.length ? 'Which pay period?' : 'No pay periods yet'}</h1>
-      {near.length > 0 ? (
-        <div className="periods">
-          {near.map((choice) => (
-            <Link key={choice.number} className={`period${choice.now ? ' is-now' : ''}`} to={to(choice)}>
-              {choice.now && <em>Now</em>}
-              <strong>{choice.range}</strong>
-              {choice.due && <span>Due {choice.due}</span>}
-            </Link>
-          ))}
-        </div>
+      <title>{`${employee.name}, pay period - Socks`}</title>
+      <Who name={employee.name} />
+      <h1 className="display">{choices.length ? 'Which pay period?' : 'No pay periods yet'}</h1>
+      {choices.length > 0 ? (
+        <>
+          <p className="lead">Type its number, or a date in it like 12/3.</p>
+          <PeriodBox choices={choices} start={period?.number} onPick={(number) => navigate(to(number))} />
+        </>
       ) : <Link className="btn go" to="/pay-periods">Add a pay period</Link>}
-      {all.length > 0 && (
-        <details className="more">
-          <summary>Another pay period</summary>
-          <ul className="period-list">
-            {all.map((choice) => <li key={choice.number}><Link to={to(choice)}>{choice.range}</Link></li>)}
-          </ul>
-        </details>
-      )}
-      <BackLink to="/" />
+      <BackLink to={period ? to(period.number) : '/'} />
     </section>
   )
 }

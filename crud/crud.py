@@ -22,10 +22,19 @@ _MENU_GROUPS = (
         ("10", "Update Employee Schedule", "update_employee_schedule"),
         ("11", "Update Employee Budget", "update_employee_budget"),
         ("12", "Update Employee Pay Rate", "update_employee_pay_rate"),
+        ("13", "Update Employee EMPLID", "update_employee_emplid"),
     )),
     ("DELETE", Color.RED, (
-        ("13", "Delete Pay Period(s)", "delete_pay_period"),
-        ("14", "Delete Invalid Date(s)", "delete_invalid_date"),
+        ("14", "Delete Pay Period(s)", "delete_pay_period"),
+        ("15", "Delete Invalid Date(s)", "delete_invalid_date"),
+    )),
+    ("RESTORE", Color.GREEN, (
+        ("16", "Restore Missing Pay Periods", "restore_pay_periods"),
+        ("17", "Restore Missing Invalid Dates", "restore_invalid_dates"),
+    )),
+    ("TIMESHEETS", Color.BLUE, (
+        ("18", "View Saved Timesheets", "read_timesheets"),
+        ("19", "Delete Saved Timesheet", "delete_timesheet"),
     )),
 )
 _ACTIONS = {

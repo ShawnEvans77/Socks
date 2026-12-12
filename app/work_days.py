@@ -1,8 +1,9 @@
 from datetime import datetime
 
 from src.constants import schedule as schedule_rules
-from src.objects.clock import Clock
-from src.utils.database import DatabaseError, ValidationError, normalize_shift_segments
+from src.utils import times
+from src.utils.database import ValidationError, normalize_shift_segments
+from web import services
 
 from . import console
 
@@ -21,6 +22,13 @@ class WorkDaysFlow:
         self.schedule_table.add_missed_split_shifts(employee, {})
         self.schedule_table.add_extra_days(employee, {})
 
+        closed = [
+            day.name for day in self._days(employee, pay_period)
+            if day.is_holiday and day.scheduled
+        ]
+        if closed:
+            console.info(f"Not counted, because the college is closed: {services.join_days(closed)}.")
+
         if not console.yes_no("Any notable changes to account for this week?"):
             console.info("No schedule changes. Using the saved schedule.")
             return
@@ -30,12 +38,18 @@ class WorkDaysFlow:
         self.collect_extra_days(first, last, pay_period)
 
     def collect_missed_days(self, employee: str, pay_period: int) -> None:
+        # Only a day with scheduled hours can be missed.
+        day_map = {
+            self.pay_table.date_str(day.date): day.date
+            for day in self._days(employee, pay_period) if day.works_by_default
+        }
+        if not day_map:
+            return
         if not console.yes_no("Did you miss any days this pay period?"):
             console.info("No missed days. All scheduled days will be included.")
             return
 
-        day_map = self._period_day_map(pay_period)
-        self._show_dates("Available days:", day_map)
+        self._show_dates("Days you were scheduled:", day_map)
 
         while True:
             missed = console.prompt("Missed days (space-separated)").lower().split()
@@ -112,17 +126,20 @@ class WorkDaysFlow:
 
     def collect_extra_days(self, first: str, last: str, pay_period: int) -> None:
         employee = f"{first} {last}"
-        if not console.yes_no("Did you work an extra day or days this pay period?"):
+        if not console.yes_no("Did you work an extra day, or different hours on any day?"):
             self.schedule_table.add_extra_days(employee, {})
             console.info("No extra days recorded.")
             return
 
         day_map = self._period_day_map(pay_period)
-        missed_days = self.schedule_table.get_missed_days(employee)
+        missed_days = {
+            *self.schedule_table.get_missed_days(employee),
+            *self.schedule_table.get_missed_split_shifts(employee),
+        }
         self._show_dates("Dates in this pay period:", day_map)
 
         while True:
-            dates = console.prompt("Extra work dates (space-separated)").split()
+            dates = console.prompt("Dates with extra or different hours (space-separated)").split()
             if not dates:
                 console.warn("Enter at least one date, or answer n above to skip.")
                 continue
@@ -155,29 +172,34 @@ class WorkDaysFlow:
         console.success(f"Recorded extra work for {len(extra_days)} date(s).")
 
     def _collect_extra_day_intervals(self, date: str) -> tuple[tuple[str, str], ...]:
-        split = console.yes_no(f"Was the extra work on {date} a split schedule?")
+        split = console.yes_no(f"Was {date} a split schedule?")
         while True:
             shifts = []
             for shift_number in range(1, 3 if split else 2):
                 prefix = "" if shift_number == 1 else "Second shift "
                 start = self._fetch_work_time(f"{prefix}start time for {date}")
                 end = self._fetch_work_time(f"{prefix}end time for {date}")
-                shifts.append((start, end))
+                shifts.append(times.read_shift(start, end))
             try:
-                return normalize_shift_segments(shifts)
+                segments = normalize_shift_segments(shifts)
+                hours = round(services.shift_minutes(segments) / 60, 2)
+                console.success(f"{date}: {services.format_shifts(segments)}, {hours:g} hours")
+                return segments
             except ValidationError as exc:
                 console.warn(f"{exc} Enter this day's times again.")
 
     @staticmethod
     def _fetch_work_time(label: str) -> str:
         while True:
-            raw = console.prompt(
-                label, hint="12-hour time, such as 9AM, 2:15PM, or 2:15 PM"
-            ).upper()
-            try:
-                return Clock(raw).time_str
-            except (ValueError, DatabaseError):
-                console.warn("Enter a valid time such as 9AM or 2:15PM.")
+            raw = console.prompt(label, hint=times.HINT)
+            if times.read_time(raw):
+                return raw
+            console.warn(times.NOT_A_TIME)
+
+    def _days(self, employee: str, pay_period: int) -> list[services.Day]:
+        return services.build_days(
+            self.pay_table, self.schedule_table.get(employee), pay_period
+        )
 
     def _period_day_map(self, pay_period: int) -> dict[str, datetime]:
         return {

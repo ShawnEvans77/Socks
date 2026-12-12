@@ -67,7 +67,7 @@ class AppFlowTests(unittest.TestCase):
         self.assertEqual(
             schedule_table.extra,
             {
-                dt.datetime(2026, 4, 9): (("9:00AM", "10:30AM"),),
+                dt.datetime(2026, 4, 9): (("9AM", "10:30AM"),),
                 dt.datetime(2026, 4, 10): (("2:15PM", "3:15PM"),),
             },
         )
@@ -146,7 +146,7 @@ class AppFlowTests(unittest.TestCase):
                 "Any notable changes to account for this week?",
                 "Did you miss any days this pay period?",
                 "Did you miss your split schedule?",
-                "Did you work an extra day or days this pay period?",
+                "Did you work an extra day, or different hours on any day?",
             ],
         )
 
@@ -254,10 +254,15 @@ class AppFlowTests(unittest.TestCase):
             "update_employee_schedule",
             "update_employee_budget",
             "update_employee_pay_rate",
+            "update_employee_emplid",
             "delete_pay_period",
             "delete_invalid_date",
+            "restore_pay_periods",
+            "restore_invalid_dates",
+            "read_timesheets",
+            "delete_timesheet",
         ]
-        choices = [str(number) for number in range(1, 15)] + ["q"]
+        choices = [str(number) for number in range(1, 20)] + ["q"]
 
         with redirect_stdout(StringIO()), \
              patch.object(crud_app.wrapper, "Wrapper", return_value=RecordingWrapper()), \
@@ -277,7 +282,7 @@ class AppFlowTests(unittest.TestCase):
             int(number)
             for number in re.findall(r"(?m)^\s*║\s*(\d+)\s{2}", plain_output)
         ]
-        self.assertEqual(numbers, list(range(1, 15)))
+        self.assertEqual(numbers, list(range(1, 20)))
         self.assertIn("3  New Employee", plain_output)
 
     def test_crud_exit_command_quits_from_menu(self):

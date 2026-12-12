@@ -78,6 +78,18 @@ def create_from_starter(path: str | Path, starter: str | Path) -> bool:
     return True
 
 
+def read_starter(starter: str | Path, read) -> list:
+    """Standard rows from the shipped starter database, such as
+    ``read_starter(path, SocksDatabase.list_pay_periods)``. Never changes it."""
+
+    if not Path(starter).is_file():  # never let sqlite create an empty one
+        return []
+    try:
+        return read(SocksDatabase(str(starter)))
+    except sqlite3.Error:
+        return []
+
+
 def parse_date(value: str) -> str:
     value = value.strip()
     pattern = r"(0?[1-9]|1[012])/(0?[1-9]|[12][0-9]|3[01])/((19|20)\d\d)"
@@ -650,6 +662,17 @@ class SocksDatabase:
             if result.rowcount == 0:
                 raise NotFoundError(f"Pay period {period} does not exist.")
 
+    def missing_pay_periods(self, periods) -> list[PayPeriod]:
+        """The ones ``restore_pay_periods`` would add: number and start both free."""
+
+        saved = self.list_pay_periods()
+        numbers = {period.pay_period for period in saved}
+        starts = {period.start_date for period in saved}
+        return [
+            period for period in periods
+            if period.pay_period not in numbers and period.start_date not in starts
+        ]
+
     def restore_pay_periods(self, periods) -> list[PayPeriod]:
         """Put back any of ``periods`` whose number and start date are both free.
 
@@ -706,6 +729,25 @@ class SocksDatabase:
                 raise DuplicateError(f"Invalid date {date} already exists.") from exc
 
         return date
+
+    def missing_invalid_dates(self, dates) -> list[str]:
+        saved = set(self.list_invalid_dates())
+        return [date for date in dates if date not in saved]
+
+    def restore_invalid_dates(self, dates) -> list[str]:
+        """Put back any of ``dates`` that are missing. Returns the ones added."""
+
+        with self.connection() as con:
+            return [
+                date for date in map(parse_date, dates)
+                if con.execute(
+                    """
+                    INSERT INTO days_off(invalid_dates)
+                    SELECT ? WHERE NOT EXISTS (SELECT 1 FROM days_off WHERE invalid_dates=?)
+                    """,
+                    (date, date),
+                ).rowcount
+            ]
 
     def update_invalid_date(self, old_date: str, new_date: str) -> str:
         old = parse_date(old_date)

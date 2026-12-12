@@ -134,6 +134,8 @@ interface Question {
   title: string
   note?: string
   action?: string
+  /** Nothing is lost by saying yes, so the button is not red. */
+  safe?: boolean
 }
 
 interface Talk {
@@ -182,7 +184,7 @@ export function TalkProvider({ children }: { children: ReactNode }) {
           {asking.note && <p>{asking.note}</p>}
           <div className="actions">
             <button className="btn" type="button" autoFocus onClick={() => asking.answer(false)}>Cancel</button>
-            <button className="btn danger" type="button" onClick={() => asking.answer(true)}>{asking.action ?? 'Delete'}</button>
+            <button className={`btn ${asking.safe ? 'go' : 'danger'}`} type="button" onClick={() => asking.answer(true)}>{asking.action ?? 'Delete'}</button>
           </div>
         </Dialog>
       )}

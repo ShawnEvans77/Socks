@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ApiError, fromIso, post, useData, type PayPeriods, type PeriodDates, type PeriodRow } from '../api'
+import { ApiError, fromIso, post, useData, type PayPeriods, type PeriodDates } from '../api'
 import { Dialog, Field, focusFirstError, Icon, Loading, Trouble, useTalk } from '../ui'
 
 type Editing = { number: string; isNew: boolean; values: PeriodDates }
@@ -13,7 +13,6 @@ export function PayPeriodsPage() {
   if (!data) return <Loading />
 
   const { rows, years, missing, next } = data
-  const past = rows.filter((row) => row.isPast)
   const chosenYear = years.includes(year) ? year : years[0] ?? ''
 
   async function run(action: string, body: object) {
@@ -34,9 +33,9 @@ export function PayPeriodsPage() {
     if (yes) run('delete-year', { year: chosenYear, confirm: true })
   }
 
-  const list = (some: PeriodRow[]) => (
+  const list = (
     <ul className="rows">
-      {some.map((row) => (
+      {rows.map((row) => (
         <li key={row.number} className={`row period-row${row.isCurrent ? ' is-now' : ''}`} aria-current={row.isCurrent ? 'date' : undefined}>
           <b className="number"><span className="sr-only">Pay period </span>{row.number}</b>
           <strong>{row.range}{row.isCurrent && <em className="tag">Now</em>}</strong>
@@ -61,22 +60,18 @@ export function PayPeriodsPage() {
       </header>
 
       <section className="card">
-        {past.length > 0 && <details className="more"><summary>Earlier pay periods</summary>{list(past)}</details>}
-        {rows.length ? list(rows.filter((row) => !row.isPast)) : <h2>No pay periods yet</h2>}
+        {rows.length ? list : <h2>No pay periods yet</h2>}
       </section>
 
       {(missing > 0 || years.length > 0) && (
-        <details className="more">
-          <summary>More</summary>
-          <div className="card tools">
-            {missing > 0 && (
-              <button type="button" className="btn" onClick={() => run('restore', {})}>
-                Restore {missing} missing pay {missing === 1 ? 'period' : 'periods'}
-              </button>
-            )}
-            {years.length > 0 && <YearPicker years={years} year={chosenYear} onYear={setYear} onDelete={deleteYear} />}
-          </div>
-        </details>
+        <div className="card tools">
+          {missing > 0 && (
+            <button type="button" className="btn" onClick={() => run('restore', {})}>
+              Restore {missing} missing pay {missing === 1 ? 'period' : 'periods'}
+            </button>
+          )}
+          {years.length > 0 && <YearPicker years={years} year={chosenYear} onYear={setYear} onDelete={deleteYear} />}
+        </div>
       )}
 
       {editing && (

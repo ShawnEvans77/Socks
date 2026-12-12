@@ -495,6 +495,20 @@ class WebAppTests(unittest.TestCase):
 
     # ── Days off ─────────────────────────────────────────────────────────────
 
+    def test_restore_puts_back_only_missing_days_off(self):
+        self.assertEqual(self.get("/api/days-off")["missing"], [])
+        self.assertFalse(self.backup_path.exists())  # looking never creates one
+        backup = SocksDatabase(str(self.backup_path))
+        backup.ensure_schema()
+        for date in ("04/08/2026", "12/24/2026", "12/25/2026"):  # the first is already saved
+            backup.create_invalid_date(date)
+        self.post("/api/days-off/add", {"date": "2026-07-03"})  # not in the backup
+        self.assertEqual(self.get("/api/days-off")["missing"], ["2026-12-24", "2026-12-25"])
+        for message in ("Restored 2 days off.", "Restored 0 days off."):
+            self.assertEqual(self.post("/api/days-off/restore", {})["message"], message)
+        self.assertEqual(self.get("/api/days-off"), {
+            "dates": ["2026-04-08", "2026-07-03", "2026-12-24", "2026-12-25"], "missing": []})
+
     def test_day_off_add_and_delete(self):
         self.post("/api/days-off/add", {"date": "2026-12-25"})
         self.assertEqual(self.get("/api/days-off")["dates"], ["2026-04-08", "2026-12-25"])

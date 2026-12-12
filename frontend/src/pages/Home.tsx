@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router'
-import { downloadUrl, fromIso, pdfUrl, post, useData, type ApiError, type Employee, type Home, type Period } from '../api'
-import { ClothesLine, Sock } from '../Sock'
+import { downloadUrl, pdfUrl, post, useData, type ApiError, type Employee, type Home } from '../api'
+import { HangingSocks } from '../Sock'
 import { Icon, Loading, Trouble, useTalk } from '../ui'
 import { clearDraft } from './Timesheet'
 
@@ -18,16 +18,6 @@ export function Week({ schedule }: { schedule: Employee['schedule'] }) {
   )
 }
 
-/** One stitch for each of the 14 days, filled in as they pass. */
-function Stitches({ period }: { period: Period }) {
-  const passed = Math.floor((Date.now() - fromIso(period.start).getTime()) / 86_400_000)
-  return (
-    <span className="stitches" aria-hidden="true">
-      {Array.from({ length: 14 }, (_, n) => <i key={n} className={n < passed ? 'past' : n === passed ? 'now' : ''} />)}
-    </span>
-  )
-}
-
 export function HomePage() {
   const [params] = useSearchParams()
   const asked = params.get('period') ?? ''
@@ -39,7 +29,7 @@ export function HomePage() {
   const { employees, period, current, stillDue, saved } = data
 
   async function remove(file: string, name: string) {
-    if (!await confirm({ title: `Delete the timesheet for ${name}?`, note: "This can't be undone." })) return
+    if (!await confirm({ title: `Delete ${name}?`, note: "This can't be undone." })) return
     try {
       say((await post('/api/timesheets/delete', { file })).message)
     } catch (problem) {
@@ -51,14 +41,13 @@ export function HomePage() {
   return (
     <div className="page home">
       <title>Timesheet generator - Socks</title>
-      <ClothesLine names={employees.map((person) => person.name)} />
+      <HangingSocks names={[...employees.map((person) => person.name), 'sunday', 'holiday'].slice(0, 3)} size={140} />
 
       <div className="hero">
         <h1 className="display">Timesheet generator</h1>
         {period ? (
           <>
             <p className="now">{period.number === current ? 'Current pay period' : 'Pay period'}: <strong>#{period.number}, {period.range}</strong></p>
-            <Stitches period={period} />
             {period.due && <p className="now">Due <strong>{period.due}</strong>{period.daysLeft !== null && <em>{daysLeft(period.daysLeft)}</em>}</p>}
           </>
         ) : data.hasPeriods && <p className="lead">Today isn't in a pay period.</p>}
@@ -80,7 +69,7 @@ export function HomePage() {
             : <Link className="btn go" to="/employees/new">Add employee</Link>}
         </section>
       ) : (
-        <ul className={`people${employees.length === 1 ? ' is-one' : ''}`} aria-label="Employees">
+        <ul className="people" aria-label="Employees">
           {employees.map((person) => (
             <li key={person.name}>
               <Link
@@ -92,8 +81,7 @@ export function HomePage() {
                   <strong>{person.name}</strong>
                   <span className={person.emplid ? '' : 'needed'}>{person.emplid ? `EMPLID ${person.emplid}` : 'EMPLID needed'}</span>
                 </span>
-                <Sock name={person.name} size={104} />
-                <span className="person-go">Start timesheet <i><Icon name="arrow" /></i></span>
+                <span className="person-go">Start timesheet <Icon name="arrow" /></span>
               </Link>
             </li>
           ))}
@@ -105,11 +93,11 @@ export function HomePage() {
           <h2 id="saved">Saved timesheets</h2>
           <ul className="card rows">
             {saved.map((sheet) => {
-              const name = sheet.owner ? `${sheet.owner}, ${sheet.range}` : sheet.file
+              const name = sheet.file
               return (
                 <li key={sheet.file} className="row">
-                  <strong>{sheet.owner || sheet.file}</strong>
-                  <span className="row-note">{sheet.range}</span>
+                  <strong>{name}</strong>
+                  <span className="row-note">{sheet.owner && `${sheet.owner}, ${sheet.range}`}</span>
                   <span className="row-actions">
                     <a className="link" href={pdfUrl(sheet.file, sheet.version)} target="_blank" rel="noopener" aria-label={`Open ${name}`}>Open</a>
                     <a className="link" href={downloadUrl(sheet.file)} aria-label={`Download ${name}`}>Download</a>

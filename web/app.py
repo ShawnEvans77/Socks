@@ -7,7 +7,6 @@ app from web/dist (its source is in frontend/).
 from __future__ import annotations
 
 import datetime as dt
-import sqlite3
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -30,6 +29,7 @@ from src.utils.database import (
     parse_pay_period,
     parse_pay_rate,
     parse_year,
+    read_starter,
 )
 
 from . import calendar_view, services
@@ -494,33 +494,26 @@ def create_app(
 
     # ── Pay periods ──────────────────────────────────────────────────────────
 
+    def from_backup(read) -> list:
+        return read_starter(app.config["STARTER_DB_PATH"], read)
+
     def backup_pay_periods() -> list:
-        """The standard pay periods shipped in the starter database (read only)."""
-        path = app.config["STARTER_DB_PATH"]
-        if not path.is_file():  # never let sqlite create an empty one
-            return []
-        try:
-            return SocksDatabase(str(path)).list_pay_periods()
-        except sqlite3.Error:
-            return []
+        return from_backup(SocksDatabase.list_pay_periods)
+
+    def backup_days_off() -> list:
+        return from_backup(SocksDatabase.list_invalid_dates)
 
     @app.get("/api/pay-periods")
     def pay_periods():
         db = get_db()
         periods = db.list_pay_periods()
-        # Same rule as SocksDatabase.restore_pay_periods: number and start both free.
-        numbers = {p.pay_period for p in periods}
-        starts = {p.start_date for p in periods}
         years = sorted({p.start_date[-4:] for p in periods} | {p.end_date[-4:] for p in periods})
         return jsonify(
             rows=calendar_view.period_rows(
                 periods, services.current_pay_period(load_pay_table(db)), dt.date.today()
             ),
             years=[year for year in years if db.count_pay_periods_in_year(year) > 0],
-            missing=sum(
-                p.pay_period not in numbers and p.start_date not in starts
-                for p in backup_pay_periods()
-            ),
+            missing=len(db.missing_pay_periods(backup_pay_periods())),
             next=calendar_view.next_period_defaults(periods, _FIRST_PERIOD, _LAST_PERIOD),
         )
 
@@ -580,8 +573,15 @@ def create_app(
 
     @app.get("/api/days-off")
     def days_off():
-        dates = (calendar_view.to_date(date) for date in get_db().list_invalid_dates())
-        return jsonify(dates=sorted(date.isoformat() for date in dates if date))
+        db = get_db()
+
+        def iso(dates):
+            return sorted(date.isoformat() for date in map(calendar_view.to_date, dates) if date)
+
+        return jsonify(
+            dates=iso(db.list_invalid_dates()),
+            missing=iso(db.missing_invalid_dates(backup_days_off())),
+        )
 
     @app.post("/api/days-off/add")
     def add_day_off():
@@ -593,6 +593,11 @@ def create_app(
         date = services.date_from_input(_text(_body(), "date"))
         get_db().delete_invalid_date(date)
         return jsonify(message=f"{_day_date(date)} is not a day off anymore.")
+
+    @app.post("/api/days-off/restore")
+    def restore_days_off():
+        restored = get_db().restore_invalid_dates(backup_days_off())
+        return jsonify(message=f"Restored {_count(len(restored), 'day')} off.")
 
     @app.post("/api/days-off/delete-year")
     def delete_day_off_year():

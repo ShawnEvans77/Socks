@@ -58,32 +58,15 @@ export function Sock({ name, size = 64, className = '' }: { name: string; size?:
   )
 }
 
-const BULBS = ['#f2b233', '#e0567f', '#3f9b7c', '#f7e2b0']
-/** How far down the rope hangs at x, from 0 to 1. */
-const drop = (x: number) => 6 + 4 * x * (1 - x) * 30
-
-/** A washing line with everyone's socks on it. */
-export function ClothesLine({ names }: { names: string[] }) {
-  const spare = ['holiday', 'sunday', 'thick', 'gym', 'odd one', 'lucky', 'left']
-  const socks = [...names, ...spare].slice(0, Math.max(7, Math.min(names.length, 9)))
+/** Socks hanging from the header, each on a string of its own length. */
+export function HangingSocks({ names, size }: { names: string[]; size: number }) {
   return (
-    <div className="line" aria-hidden="true">
-      <svg className="line-rope" viewBox="0 0 100 20" preserveAspectRatio="none">
-        <path d="M0 2Q50 22 100 2" vectorEffect="non-scaling-stroke" />
-      </svg>
-      {new Date().getMonth() === 11 && socks.slice(1).map((_, n) => {
-        const x = (n + 1) / socks.length
-        return <b key={n} className="bulb" style={{ left: `${x * 100}%`, top: `${drop(x)}px`, '--c': BULBS[n % BULBS.length], animationDelay: `${-n * 0.9}s` } as CSSProperties} />
-      })}
-      {socks.map((name, n) => {
-        const x = (n + 0.5) / socks.length
-        return (
-          <span key={`${name} ${n}`} className="line-sock" style={{ left: `${x * 100}%`, top: `${drop(x)}px`, animationDelay: `${-n * 0.7}s` }}>
-            <i />
-            <Sock name={name} size={84} />
-          </span>
-        )
-      })}
+    <div className="hanging" aria-hidden="true">
+      {names.map((name, n) => (
+        <span key={`${name} ${n}`} style={{ '--drop': `${[22, 58, 34][n % 3]}px`, animationDelay: `${-n * 1.3}s` } as CSSProperties}>
+          <i /><Sock name={name} size={size} />
+        </span>
+      ))}
     </div>
   )
 }

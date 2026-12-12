@@ -11,7 +11,7 @@ cd Socks
 pip install -r requirements.txt
 ```
 
-Run every command from the `Socks` folder. Both versions share the same database and the same `timesheets` folder.
+Run every command from the `Socks` folder. Both versions do the same things, make the same PDF, and share the same database and `timesheets` folder.
 
 The first time you run either version, Socks creates `resources/database/socks.db` from `starter.db`, which comes with the 2026-27 pay periods and days off but no employees. Add yourself on the **Employees** page or with `py -m crud.crud`. Your `socks.db` and your timesheets stay on your computer and are never committed.
 
@@ -27,7 +27,7 @@ Your browser opens to http://127.0.0.1:5050/.
 - It only listens on this computer. There is no login, so don't expose it to a network.
 
 ### Make a timesheet
-1. On the home page, click your name. The current pay period and its due date are at the top. If your EMPLID isn't saved yet, the app asks for it once.
+1. On the home page, click your name. The current pay period and its due date are at the top. If your EMPLID isn't saved yet, the app asks for it once. For another pay period, press **Change** next to your name on the next page and type its number or any date in it, and pick from the list that drops down.
 2. Answer **Did anything change?** If you worked your usual hours, press **No** and your timesheet is made.
 
 ![The question "Did anything change?"](docs/screenshots/timesheet.png)
@@ -61,8 +61,8 @@ These pages replace the CRUD menu.
 
 ![Days off calendar](docs/screenshots/days-off.png)
 
-#### Pay period backup
-`resources/database/starter.db` holds the standard pay periods (#4 to #26, 04/05/2026 to 02/20/2027). If pay periods get deleted by accident, a **Restore** button appears under **More** on the pay periods page and puts the missing ones back. It never changes pay periods you already have. Deleting a whole year is in the same place and asks you to confirm first.
+#### Backup
+`resources/database/starter.db` holds the standard pay periods (#4 to #26, 04/05/2026 to 02/20/2027) and the 13 standard days off. If any get deleted by accident, a **Restore** button appears at the bottom of the Pay periods or Days off page and puts the missing ones back. It never changes the ones you already have. In the terminal, use CRUD options 16 and 17. Deleting a whole year is in the same place and asks you to confirm first.
 
 ## Run the command line app
 ```sh
@@ -113,6 +113,7 @@ Answer `n` to the last question to use your saved schedule.
   Generating timesheet...
   ══════════════════════════════════════════════════
 
+  ✔  30 hours  (week 1: 15, week 2: 15)
   ✔  Saved  →  Evans_Timesheet_19.pdf
   ℹ  Timesheet is due on 11/16/2026. You will be paid on 12/10/2026.
   ──────────────────────────────────────────────────
@@ -121,7 +122,7 @@ Answer `n` to the last question to use your saved schedule.
 ```
 
 ### Recording changes
-Answer `y` to record missed days, missed split shifts and extra days. Dates are typed the way they're listed, such as `11/02`. Separate several with spaces.
+Answer `y` to record missed days, missed split shifts, and extra days or different hours. Dates are typed the way they're listed, such as `11/02`. Separate several with spaces. Times can be typed the same short ways as in the web app.
 
 ```text
   ──────────────────────────────────────────────────
@@ -133,8 +134,8 @@ Answer `y` to record missed days, missed split shifts and extra days. Dates are 
   (y / n)
   ▶ Did you miss any days this pay period?: y
 
-  Available days:
-  11/01 | 11/02 | 11/03 | 11/04 | 11/05 | 11/06 | 11/07 | 11/08 | 11/09 | 11/10 | 11/11 | 11/12 | 11/13 | 11/14
+  Days you were scheduled:
+  11/02 | 11/03 | 11/04 | 11/05 | 11/09 | 11/10 | 11/11 | 11/12
 
   ▶ Missed days (space-separated): 11/02
   ✔  1 missed day(s) recorded: 11/02
@@ -142,24 +143,26 @@ Answer `y` to record missed days, missed split shifts and extra days. Dates are 
   ▶ Did you miss your split schedule?: n
   ℹ  No split shifts missed.
   (y / n)
-  ▶ Did you work an extra day or days this pay period?: y
+  ▶ Did you work an extra day, or different hours on any day?: y
 
   Dates in this pay period:
   11/01 | 11/02 | 11/03 | 11/04 | 11/05 | 11/06 | 11/07 | 11/08 | 11/09 | 11/10 | 11/11 | 11/12 | 11/13 | 11/14
 
-  ▶ Extra work dates (space-separated): 11/07
+  ▶ Dates with extra or different hours (space-separated): 11/07
   (y / n)
-  ▶ Was the extra work on 11/07 a split schedule?: n
-  (12-hour time, such as 9AM, 2:15PM, or 2:15 PM)
-  ▶ start time for 11/07: 10AM
-  (12-hour time, such as 9AM, 2:15PM, or 2:15 PM)
-  ▶ end time for 11/07: 12PM
+  ▶ Was 11/07 a split schedule?: n
+  (such as 9, 930, 2:15p or noon)
+  ▶ start time for 11/07: 10
+  (such as 9, 930, 2:15p or noon)
+  ▶ end time for 11/07: 12
+  ✔  11/07: 10 AM to 12 PM, 2 hours
   ✔  Recorded extra work for 1 date(s).
 ```
 
 - Type `b` at any prompt to go back a step, or `exit()` to quit.
 - If an employee has no EMPLID saved yet, the app asks for it once and saves it. The web app does the same.
-- If today isn't inside a saved pay period, answer `n` to auto-detect and type the pay period number.
+- If today isn't inside a saved pay period, or you want a different one, answer `n` to auto-detect. Socks lists every pay period, and you type its number or any date in it, such as `12/3`.
+- At the end you see your total hours, the hours per week and what changed, like the web app's result page.
 
 ## CRUD
 ```sh
@@ -186,13 +189,22 @@ py -m crud.crud
   ║  10  Update Employee Schedule              ║
   ║  11  Update Employee Budget                ║
   ║  12  Update Employee Pay Rate              ║
+  ║  13  Update Employee EMPLID                ║
   ║   DELETE                                   ║
-  ║  13  Delete Pay Period(s)                  ║
-  ║  14  Delete Invalid Date(s)                ║
+  ║  14  Delete Pay Period(s)                  ║
+  ║  15  Delete Invalid Date(s)                ║
+  ║   RESTORE                                  ║
+  ║  16  Restore Missing Pay Periods           ║
+  ║  17  Restore Missing Invalid Dates         ║
+  ║   TIMESHEETS                               ║
+  ║  18  View Saved Timesheets                 ║
+  ║  19  Delete Saved Timesheet                ║
   ╠════════════════════════════════════════════╣
   ║   m  Show menu                             ║
   ╚════════════════════════════════════════════╝
 ```
+
+Invalid dates are the days off in the web app. Where a prompt says `Enter for ...`, press Enter to take that value.
 
 ## Notes
 - Data is stored in `resources/database/socks.db`, which git ignores. Delete it to start over from `starter.db`.
