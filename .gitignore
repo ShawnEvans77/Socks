@@ -8,4 +8,7 @@ timesheets/
 output/
 tmp/
 
+# Web app packages. The built pages in web/dist are committed.
+frontend/node_modules/
+
 CLAUDE.md

@@ -10,7 +10,7 @@ import datetime as dt
 import re
 from dataclasses import dataclass, field
 
-from src.constants.schedule import DAYS_PER_WEEK, WEEKDAYS, weekday_index
+from src.constants.schedule import DAYS_PER_WEEK, weekday_index
 from src.objects.clock import Clock
 from src.objects.sheet_writer import SheetWriter
 from src.utils.database import (
@@ -22,7 +22,6 @@ from src.utils.database import (
     time_minutes,
 )
 
-MODES = ("normal", "missed", "custom")
 _INPUT_TIME = re.compile(r"([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?")
 _INPUT_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -43,16 +42,6 @@ def time_from_input(value: str | None) -> str:
     return parse_time(f"{hour}{meridiem}" if minute == "00" else f"{hour}:{minute}{meridiem}")
 
 
-def time_to_input(value: str | None) -> str:
-    """Turn a stored time ("2:15PM") into a browser time value ("14:15")."""
-
-    try:
-        minutes = time_minutes(value or "")
-    except ValidationError:
-        return ""
-    return f"{minutes // 60:02d}:{minutes % 60:02d}"
-
-
 def date_from_input(value: str | None, label: str = "Date") -> str:
     """Turn a browser date ("2026-11-13") or typed MM/DD/YYYY into MM/DD/YYYY."""
 
@@ -68,15 +57,6 @@ def date_from_input(value: str | None, label: str = "Date") -> str:
         return parse_date(value)
     except ValidationError as exc:
         raise ValidationError(f"{label}: {exc}") from exc
-
-
-def date_to_input(value: str | None) -> str:
-    """Turn a stored MM/DD/YYYY date into a browser date value."""
-
-    try:
-        return dt.datetime.strptime((value or "").strip(), DATE_FORMAT).strftime("%Y-%m-%d")
-    except ValueError:
-        return ""
 
 
 def parse_intervals(start1, end1, start2, end2) -> tuple[tuple[str, str], ...]:
@@ -108,53 +88,37 @@ def format_shifts(segments) -> str:
     return ", ".join(f"{format_time(start)} to {format_time(end)}" for start, end in segments)
 
 
-def format_hours(hours: float) -> str:
-    return f"{hours:g}"
+def shift_minutes(segments) -> int:
+    """Total minutes, leaving out a stored shift that can't be read."""
 
-
-# ─── The shift track ─────────────────────────────────────────────────────────
-
-TRACK_START, TRACK_END = 7 * 60, 22 * 60  # 7 AM to 10 PM
-
-
-def segment_minutes(segments) -> list[tuple[int, int]]:
-    """Start and end minutes, leaving out anything that can't be drawn."""
-
-    spans = []
+    total = 0
     for start, end in segments:
         try:
-            span = time_minutes(start), time_minutes(end)
+            total += max(0, time_minutes(end) - time_minutes(start))
         except ValidationError:
             continue
-        if span[0] < span[1]:
-            spans.append(span)
-    return spans
+    return total
 
 
-def track_axis(days) -> tuple[int, int]:
-    """The minutes a track covers, widened to whole hours when a shift needs it."""
+def shift_fields(segments) -> list[str]:
+    """The four Start and End values for one day, blank where there is no shift."""
 
-    spans = [span for segments in days for span in segment_minutes(segments)]
-    earliest = min((start for start, _ in spans), default=TRACK_START)
-    latest = max((end for _, end in spans), default=TRACK_END)
-    return min(TRACK_START, earliest // 60 * 60), max(TRACK_END, -(-latest // 60) * 60)
+    times = [format_time(value) for segment in segments[:2] for value in segment]
+    return times + [""] * (4 - len(times))
 
 
-def track_lane(segments, axis: tuple[int, int] | None = None) -> dict:
-    """Bar positions, in percent of the axis, for one day's track."""
+def join_words(words) -> str:
+    """["Mon", "Tue", "Wed"] as "Mon, Tue and Wed"."""
 
-    low, high = axis or track_axis([segments])
-    width = high - low
-    return {
-        "hours": width // 60,
-        "bars": [
-            {
-                "left": round((start - low) / width * 100, 3),
-                "width": round((end - start) / width * 100, 3),
-            }
-            for start, end in segment_minutes(segments)
-        ],
-    }
+    words = list(words)
+    return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
+
+
+def join_days(names) -> str:
+    """Join day names. "Tue, Dec 1" loses its comma when it isn't the only one."""
+
+    names = list(names)
+    return join_words(name.replace(",", "") for name in names) if len(names) > 1 else join_words(names)
 
 
 # ─── Names ───────────────────────────────────────────────────────────────────
@@ -208,45 +172,19 @@ class Day:
     date: dt.datetime
     scheduled: tuple[tuple[str, str], ...]
     is_holiday: bool
-    mode: str = "normal"
+    mode: str = "normal"  # normal, missed or custom
     skipped: set[int] = field(default_factory=set)
-    custom: list[str] = field(default_factory=lambda: ["", "", "", ""])
     error: str = ""
     worked: tuple[tuple[str, str], ...] = ()
     hours: float = 0
 
     @property
-    def weekday(self) -> str:
-        return WEEKDAYS[weekday_index(self.date)]
-
-    @property
-    def date_text(self) -> str:
-        return self.date.strftime("%m/%d")
-
-    @property
-    def is_split(self) -> bool:
-        return len(self.scheduled) > 1
+    def name(self) -> str:
+        return f"{self.date:%a}, {self.date:%b} {self.date.day}"
 
     @property
     def works_by_default(self) -> bool:
         return bool(self.scheduled) and not self.is_holiday
-
-    @property
-    def changed(self) -> bool:
-        """True when this day differs from the saved schedule (or has an error)."""
-        return self.mode != "normal" or bool(self.skipped) or bool(self.error)
-
-    @property
-    def scheduled_text(self) -> str:
-        return format_shifts(self.scheduled)
-
-    @property
-    def worked_text(self) -> str:
-        return format_shifts(self.worked)
-
-    @property
-    def hours_text(self) -> str:
-        return format_hours(self.hours)
 
 
 @dataclass
@@ -263,14 +201,6 @@ class Summary:
     week_totals: list[float]
     total: float
 
-    @property
-    def week_texts(self) -> list[str]:
-        return [format_hours(total) for total in self.week_totals]
-
-    @property
-    def total_text(self) -> str:
-        return format_hours(self.total)
-
 
 def build_days(pay_table, schedule, pay_period: int) -> list[Day]:
     invalid_dates = set(pay_table.get_invalid_dates())
@@ -285,49 +215,69 @@ def build_days(pay_table, schedule, pay_period: int) -> list[Day]:
     ]
 
 
-def apply_form(days: list[Day], form) -> tuple[Changes, bool]:
-    """Read each day's choice from a submitted form. Returns (changes, ok)."""
+def apply_answers(days: list[Day], answers) -> Changes:
+    """Read what the person said about each different day.
+
+    ``answers`` is JSON from the browser: one entry per changed day, with "day"
+    (0 to 13), "kind" ("missed", "part" or "custom"), and "skipped" or "times".
+    A problem is written on its day, and a list that makes no sense at all raises
+    ValidationError. Nothing about anyone's hours is ever guessed.
+    """
 
     changes = Changes()
-    ok = True
+    if not isinstance(answers, list):
+        raise ValidationError("The answers couldn't be read.")
 
-    if form.get("changes") == "none":
-        # "Normal schedule" was picked: ignore any per-day edits hidden behind it.
-        return changes, ok
+    seen = set()
+    for answer in answers:
+        index = answer.get("day") if isinstance(answer, dict) else None
+        if type(index) is not int or not 0 <= index < len(days):
+            raise ValidationError("The answers couldn't be read.")
+        day = days[index]
+        if index in seen:
+            day.error = "You gave two answers for this day. Pick one."
+            continue
+        seen.add(index)
+        try:
+            _apply_answer(day, answer, changes)
+        except ValidationError as exc:
+            day.error = str(exc)
+    return changes
 
-    for day in days:
-        i = day.index
-        mode = form.get(f"mode_{i}", "normal")
-        day.mode = mode if mode in MODES else "normal"
-        if day.mode == "missed" and not day.works_by_default:
-            day.mode = "normal"  # nothing was scheduled, so there is nothing to miss
-        day.custom = [
-            (form.get(f"{key}_{i}") or "").strip()
-            for key in ("start1", "end1", "start2", "end2")
-        ]
-        day.skipped = {
-            number for number in range(len(day.scheduled))
-            if form.get(f"skip_{i}_{number}")
-        }
 
-        if day.mode == "missed":
-            changes.missed_days.add(day.date)
-        elif day.mode == "custom":
-            try:
-                segments = parse_intervals(*day.custom)
-                if not segments:
-                    raise ValidationError("Enter the hours you worked on this day.")
-            except ValidationError as exc:
-                day.error = str(exc)
-                ok = False
-            else:
-                changes.extra_days[day.date] = segments
-        elif day.is_split and day.works_by_default and day.skipped:
-            changes.missed_split_shifts[day.date] = {
-                day.scheduled[number] for number in day.skipped
-            }
+def _apply_answer(day: Day, answer: dict, changes: Changes) -> None:
+    kind = answer.get("kind")
 
-    return changes, ok
+    if kind == "custom":
+        times = answer.get("times")
+        readable = isinstance(times, list) and len(times) == 4 and all(
+            isinstance(time, str) for time in times
+        )
+        segments = parse_intervals(*times) if readable else ()
+        if not segments:
+            raise ValidationError("Enter the hours you worked on this day.")
+        day.mode = "custom"
+        changes.extra_days[day.date] = segments
+
+    elif kind in ("missed", "part") and not day.works_by_default:
+        raise ValidationError("Nothing was scheduled on this day, so there is nothing to miss.")
+
+    elif kind == "missed":
+        day.mode = "missed"
+        changes.missed_days.add(day.date)
+
+    elif kind == "part":
+        skipped = answer.get("skipped")
+        numbers = range(len(day.scheduled))
+        if len(numbers) < 2 or not isinstance(skipped, list) or not skipped or not all(
+            type(number) is int and number in numbers for number in skipped
+        ):
+            raise ValidationError("Pick which shift you missed.")
+        day.skipped = set(skipped)
+        changes.missed_split_shifts[day.date] = {day.scheduled[number] for number in day.skipped}
+
+    else:
+        raise ValidationError("Say what happened on this day.")
 
 
 def summarize(days: list[Day], changes: Changes) -> Summary:
@@ -355,6 +305,27 @@ def summarize(days: list[Day], changes: Changes) -> Summary:
         week_totals[day.index // DAYS_PER_WEEK] += day.hours
 
     return Summary(week_totals, sum(week_totals))
+
+
+def describe_changes(days: list[Day]) -> list[tuple[str, str]]:
+    """What was different, as (kind, sentence) pairs for the result page."""
+
+    lines = []
+    missed = [
+        day.name for day in days
+        if day.mode == "missed" or (day.skipped and len(day.skipped) == len(day.scheduled))
+    ]
+    if len(missed) > 3:
+        lines.append(("missed", f"You missed {len(missed)} days"))
+    elif missed:
+        lines.append(("missed", f"You missed {join_days(missed)}"))
+    for day in days:
+        if day.skipped and len(day.skipped) < len(day.scheduled):
+            parts = format_shifts(day.scheduled[number] for number in sorted(day.skipped))
+            lines.append(("missed", f"You missed {day.name}, {parts}"))
+        elif day.mode == "custom":
+            lines.append(("extra", f"You worked {day.name}, {format_shifts(day.worked)}"))
+    return lines
 
 
 def generate_timesheet(

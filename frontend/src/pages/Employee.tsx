@@ -1,0 +1,149 @@
+import { useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { ApiError, post, useData, WEEKDAYS, type Employee, type Employees, type Refusal } from '../api'
+import { DayTile, Hours, isBlank, isReady, sameLabel } from '../days'
+import { Sock } from '../Sock'
+import { addHours, NO_TIMES, readDay, type Times } from '../time'
+import { Field, focusFirstError, Icon, Loading, Rolling, Trouble, useTalk } from '../ui'
+
+/** Adding someone and editing them are the same page. */
+export function EmployeePage() {
+  const [params] = useSearchParams()
+  const name = params.get('name')
+  const { data, error } = useData<Employees>('/api/employees')
+  if (error) return <Trouble error={error} />
+  if (!data) return <Loading />
+  const employee = data.employees.find((person) => person.name.toLowerCase() === name?.trim().toLowerCase())
+  if (name !== null && !employee) return <Trouble error={new ApiError(404, { error: "That person isn't in Socks." })} />
+  return <Form employee={employee} {...data} />
+}
+
+type Key = 'first' | 'last' | 'emplid' | 'payRate' | 'budget'
+
+function Form({ employee, departmentPrefix, defaults }: Employees & { employee?: Employee }) {
+  const navigate = useNavigate()
+  const { say } = useTalk()
+  const [values, setValues] = useState<Record<Key, string>>({
+    first: '', last: '',
+    emplid: employee?.emplid ?? '',
+    payRate: employee?.payRate ?? defaults.payRate,
+    budget: employee?.budget ?? defaults.budget,
+  })
+  const [days, setDays] = useState(() =>
+    (employee?.schedule ?? WEEKDAYS.map(() => NO_TIMES)).map((times) => ({ times, picked: times.some(Boolean) })))
+  const [errors, setErrors] = useState<Refusal>({})
+  const [sent, setSent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const justPicked = useRef<number | null>(null)
+  const lastTyped = useRef<number | null>(null)
+
+  const picked = days.flatMap((day, n) => (day.picked ? [{ ...day, n }] : []))
+  const blank = picked.filter((day) => isBlank(day.times))
+  const ready = picked.filter((day) => isReady(day.times))
+  const source = ready.find((day) => day.n === lastTyped.current) ?? ready[0]
+  const total = addHours(ready.map((day) => readDay(day.times).hours))
+
+  function setDay(n: number, change: Partial<{ times: Times; picked: boolean }>) {
+    setDays(days.map((day, at) => (at === n ? { ...day, ...change } : day)))
+    if (errors.dayErrors) setErrors({ ...errors, dayErrors: undefined })
+  }
+  function toggle(n: number) {
+    justPicked.current = n
+    setDay(n, { picked: !days[n]!.picked })
+  }
+
+  const field = (key: Key, label: string, extra: Partial<Parameters<typeof Field>[0]> = {}) => (
+    <Field
+      label={label} value={values[key]} error={errors.errors?.[key]} {...extra}
+      onChange={(value) => {
+        setValues({ ...values, [key]: value })
+        if (errors.errors?.[key]) setErrors({ ...errors, errors: { ...errors.errors, [key]: '' } })
+      }}
+    />
+  )
+
+  async function save() {
+    setSent(true)
+    const missing: Record<string, string> = {}
+    if (!employee && !values.first.trim()) missing.first = 'Type a first name.'
+    if (!employee && !values.last.trim()) missing.last = 'Type a last name.'
+    if ((!employee || employee.emplid) && !values.emplid.trim()) missing.emplid = 'Type the EMPLID.'
+    if (Object.keys(missing).length || ready.length < picked.length) {
+      setErrors({ errors: missing })
+      focusFirstError()
+      return
+    }
+    setBusy(true)
+    try {
+      const { message } = await post(`/api/employees/${employee ? 'edit' : 'add'}`, {
+        ...values, name: employee?.name,
+        schedule: days.map((day) => (day.picked ? readDay(day.times).shown : NO_TIMES)),
+      })
+      say(message)
+      navigate('/employees')
+    } catch (problem) {
+      const refusal = problem as ApiError
+      setErrors(refusal.body)
+      if (refusal.body.error) say(refusal.message, true)
+      setBusy(false)
+      focusFirstError()
+    }
+  }
+
+  const name = employee?.name ?? `${values.first} ${values.last}`.trim()
+  return (
+    <form className="page employee" noValidate onSubmit={(event) => { event.preventDefault(); save() }}>
+      <title>{`${employee?.name ?? 'Add employee'} - Socks`}</title>
+      <header className="employee-head">
+        <span className="badge is-big"><Sock name={name} size={104} key={name} className="pop" /></span>
+        <div>
+          <h1 className="title">{name || 'Who is it?'}</h1>
+          <p className="lead">{employee ? 'Change anything, then save.' : 'Everyone gets their own sock.'}</p>
+        </div>
+      </header>
+
+      <section className="card fields" aria-label="Details">
+        {!employee && <>{field('first', 'First name', { autoFocus: true })}{field('last', 'Last name')}</>}
+        {field('emplid', 'EMPLID', { numeric: true })}
+        {field('payRate', 'Hourly pay', { prefix: '$', numeric: true })}
+        {field('budget', 'Department', { prefix: `${departmentPrefix}-`, numeric: true })}
+      </section>
+
+      <section className="card" aria-labelledby="days">
+        <h2 id="days">Which days do they work?</h2>
+        <div className="tiles is-week" role="group" aria-labelledby="days">
+          {days.map((day, n) => (
+            <DayTile
+              key={n} name={WEEKDAYS[n]!.slice(0, 3)} label={WEEKDAYS[n]!} state={day.picked ? 'Works' : 'Off'}
+              look={day.picked ? 'worked' : 'off'} picked={day.picked} onPick={() => toggle(n)}
+            />
+          ))}
+        </div>
+        <div className="week-rows">
+          {picked.map(({ n, times }) => (
+            <section key={n} className="week-row" aria-label={WEEKDAYS[n]}>
+              <h3>{WEEKDAYS[n]}</h3>
+              <Hours
+                dayName={WEEKDAYS[n]!} times={times} sent={sent} serverError={errors.dayErrors?.[n]}
+                autoFocus={justPicked.current === n}
+                onChange={(next) => { lastTyped.current = n; setDay(n, { times: next }) }}
+                same={source?.n === n && blank.length ? {
+                  label: sameLabel(blank.map((day) => WEEKDAYS[day.n]!)),
+                  copy: () => setDays(days.map((day) =>
+                    (day.picked && isBlank(day.times) ? { ...day, times: readDay(times).shown } : day))),
+                } : undefined}
+              />
+              <button type="button" className="round small" aria-label={`Remove ${WEEKDAYS[n]}`} onClick={() => toggle(n)}><Icon name="close" /></button>
+            </section>
+          ))}
+        </div>
+      </section>
+
+      <div className="dock">
+        <Link className="round" to="/employees" aria-label="Back"><Icon name="back" /></Link>
+        <p className="dock-total"><strong><Rolling value={total} /></strong> {total === 1 ? 'hour' : 'hours'} a week</p>
+        <button className="btn go" type="submit" disabled={busy}>{employee ? 'Save' : 'Add employee'} <Icon name="check" /></button>
+      </div>
+    </form>
+  )
+}

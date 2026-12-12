@@ -1,0 +1,161 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { Times } from './time'
+
+// What Flask sends (see web/app.py).
+
+export interface Employee {
+  name: string
+  emplid: string
+  budget: string
+  payRate: string
+  hours: number
+  /** Sunday first. */
+  schedule: Times[]
+}
+
+export interface Period {
+  number: number
+  start: string
+  range: string
+  due: string
+  daysLeft: number | null
+}
+
+export interface Saved {
+  file: string
+  version: number
+  owner: string
+  range: string
+}
+
+export interface Home {
+  employees: Employee[]
+  period: Period | null
+  current: number | null
+  hasPeriods: boolean
+  stillDue: Period | null
+  saved: Saved[]
+}
+
+export interface Day {
+  name: string
+  date: string
+  rest: 'worked' | 'off' | 'closed'
+  shifts: { text: string; minutes: number }[]
+  times: Times
+}
+
+export type PeriodChoice = Period & { now: boolean }
+
+export interface Sheet {
+  employee: Employee
+  period: Period | null
+  choices: { near: PeriodChoice[]; all: PeriodChoice[] }
+  days: Day[]
+  usualDays: string
+  closedDays: string[]
+}
+
+export interface Made {
+  employee: string
+  period: Period
+  total: number
+  weeks: number[]
+  lines: { kind: 'missed' | 'extra'; text: string }[]
+  payday: string
+  file: string
+  version: number
+}
+
+export interface Employees {
+  employees: Employee[]
+  departmentPrefix: string
+  defaults: { budget: string; payRate: string }
+}
+
+export interface PeriodDates {
+  start: string
+  due: string
+  pay: string
+}
+
+export interface PeriodRow {
+  number: string
+  range: string
+  due: string
+  pay: string
+  isCurrent: boolean
+  isPast: boolean
+  values: PeriodDates
+}
+
+export interface PayPeriods {
+  rows: PeriodRow[]
+  years: string[]
+  missing: number
+  next: PeriodDates & { period: string }
+}
+
+/** Anything a refused request can say. Keys in dayErrors are day numbers. */
+export interface Refusal {
+  error?: string
+  field?: string
+  fixSchedule?: boolean
+  emplidError?: string
+  errors?: Record<string, string>
+  dayErrors?: Record<string, string>
+}
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly body: Refusal) {
+    super(body.error ?? 'Something went wrong.')
+  }
+}
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(url, init)
+  } catch {
+    throw new ApiError(0, { error: "Can't reach Socks. Check that it's still running, then try again." })
+  }
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) throw new ApiError(response.status, body)
+  return body as T
+}
+
+export const post = <T = { message: string }>(url: string, body: object) =>
+  call<T>(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
+/** Load a page's data. The old data stays while a reload is on its way. */
+export function useData<T>(url: string) {
+  const [state, setState] = useState<{ url: string; data?: T; error?: ApiError }>({ url })
+  const [turn, setTurn] = useState(0)
+
+  useEffect(() => {
+    let wanted = true
+    call<T>(url).then(
+      (data) => wanted && setState({ url, data }),
+      (error: ApiError) => wanted && setState({ url, error }),
+    )
+    return () => { wanted = false }
+  }, [url, turn])
+
+  const reload = useCallback(() => setTurn((n) => n + 1), [])
+  const fresh = state.url === url
+  return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, reload }
+}
+
+export const pdfUrl = (file: string, version: number) => `/timesheets/${encodeURIComponent(file)}?v=${version}`
+export const downloadUrl = (file: string) => `/timesheets/${encodeURIComponent(file)}?download=1`
+
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** "2026-12-11" as a local date, never shifted by a time zone. */
+export const fromIso = (iso: string) => new Date(`${iso}T00:00`)
+export const toIso = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
