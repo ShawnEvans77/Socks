@@ -40,8 +40,9 @@ export function LandingPage() {
       <title>Socks</title>
       <div className="logo">
         <Orbit ref={orbit} start={period?.start} />
-        <h1>socks</h1>
+        {/* Behind the word, so the edge around the c shows against it. */}
         <Sock name="thick" className="logo-sock" />
+        <h1>socks</h1>
       </div>
       <p className="landing-period">
         {period

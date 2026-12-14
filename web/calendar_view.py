@@ -66,7 +66,7 @@ def next_period_defaults(periods, first: int, last: int) -> dict[str, str]:
     return values
 
 
-def period_rows(periods, current: int | None, today: dt.date) -> list[dict]:
+def period_rows(periods, current: int | None) -> list[dict]:
     """Pay periods for the list and its edit form, oldest first."""
     rows = []
     for period in periods:
@@ -76,11 +76,8 @@ def period_rows(periods, current: int | None, today: dt.date) -> list[dict]:
         due, pay = to_date(period.due_date), to_date(period.pay_date)
         rows.append({
             "number": period.pay_period,
-            "range": date_range(start, end, today.year),
-            "due": short_date(due, start.year),
-            "pay": short_date(pay, start.year),
+            "end": end.isoformat(),
             "isCurrent": current is not None and int(period.pay_period) == current,
-            "isPast": end < today,
             "values": {
                 "start": start.isoformat(),
                 "due": due.isoformat() if due else "",

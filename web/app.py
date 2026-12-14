@@ -523,9 +523,7 @@ def create_app(
         periods = db.list_pay_periods()
         years = sorted({p.start_date[-4:] for p in periods} | {p.end_date[-4:] for p in periods})
         return jsonify(
-            rows=calendar_view.period_rows(
-                periods, services.current_pay_period(load_pay_table(db)), dt.date.today()
-            ),
+            rows=calendar_view.period_rows(periods, services.current_pay_period(load_pay_table(db))),
             years=[year for year in years if db.count_pay_periods_in_year(year) > 0],
             missing=len(db.missing_pay_periods(backup_pay_periods())),
             next=calendar_view.next_period_defaults(periods, _FIRST_PERIOD, _LAST_PERIOD),

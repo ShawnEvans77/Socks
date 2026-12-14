@@ -35,6 +35,14 @@
   .days-off > :first-child {
     position: static;
   }
+
+  .periods {
+    font-size: 1rem;
+  }
+
+  .periods :is(th, td):not(:first-child, :last-child) {
+    padding-inline: 8px;
+  }
 }
 
 @media (max-width: 720px) {
@@ -294,16 +302,64 @@
     font-size: 1.125rem;
   }
 
-  .period-row > strong {
-    flex: 1 1 60%;
+  /* Too narrow for columns, so each date carries its own heading. */
+  .periods,
+  .periods tbody {
+    display: block;
+  }
+
+  .periods thead {
+    display: none;
+  }
+
+  .periods tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 12px 16px 16px;
+    border-radius: var(--round);
+  }
+
+  .periods tbody tr + tr {
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+
+  .periods tbody .is-now + tr {
+    border-color: transparent;
+  }
+
+  .periods tbody tr.is-now {
+    border-color: transparent;
+    border-radius: var(--round);
+    background: var(--blush);
+  }
+
+  .periods tbody tr > :is(th, td):nth-child(n) {
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .periods tbody th {
+    align-self: center;
+  }
+
+  .periods .period-edit {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .periods td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ink-2);
+    font-size: 1rem;
   }
 
   .row-actions {
     margin-left: 0;
-  }
-
-  .period-row .row-actions {
-    margin-left: auto;
   }
 }
 

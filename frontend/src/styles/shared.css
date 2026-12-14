@@ -211,10 +211,6 @@
   border-top: 1px solid var(--line);
 }
 
-.row-note {
-  color: var(--ink-2);
-}
-
 .row-actions {
   display: flex;
   gap: 20px;

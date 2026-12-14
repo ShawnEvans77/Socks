@@ -466,6 +466,7 @@ class WebAppTests(unittest.TestCase):
         rows = self.get("/api/pay-periods")["rows"]
         self.assertEqual([row["number"] for row in rows], ["1", "2"])
         self.assertEqual(rows[1]["values"], {"start": "2026-04-19", "due": "2026-05-05", "pay": "2026-05-14"})
+        self.assertEqual(rows[1]["end"], "2026-05-02")
         self.post("/api/pay-periods/delete", {"period": "2"})
         self.post("/api/pay-periods/delete", {"period": "2"}, 400)
         self.assertEqual([p.pay_period for p in self.db.list_pay_periods()], ["1"])

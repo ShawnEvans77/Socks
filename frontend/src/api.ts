@@ -88,11 +88,8 @@ export interface PeriodDates {
 
 export interface PeriodRow {
   number: string
-  range: string
-  due: string
-  pay: string
+  end: string
   isCurrent: boolean
-  isPast: boolean
   values: PeriodDates
 }
 

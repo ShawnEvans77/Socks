@@ -1,24 +1,60 @@
 /* Pay periods and days off. */
-.period-row .number {
-  flex: 0 0 34px;
+.periods {
+  width: calc(100% + 32px);
+  margin: -10px -16px;
+  border-spacing: 0;
+}
+
+.periods :is(th, td) {
+  height: 56px;
+  padding: 4px 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* The headings stay in view while the list scrolls. */
+.periods thead :is(th, td) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 2px solid var(--line);
+  background: var(--card);
+  color: var(--ink-2);
+  font-weight: 650;
+}
+
+.periods tbody tr + tr > * {
+  border-top: 1px solid var(--line);
+}
+
+.periods tbody th {
   color: var(--maroon-ink);
   font: 750 1.375rem/1 var(--display);
 }
 
-.period-row > strong {
-  flex: 0 1 300px;
+.periods .tag {
+  font: 650 1rem/1.5 var(--body);
+  vertical-align: 2px;
 }
 
-.period-row.is-now {
-  margin-inline: -16px;
-  padding-inline: 16px;
-  border-color: transparent;
-  border-radius: var(--round);
+.periods .period-edit {
+  text-align: right;
+}
+
+.periods .is-now > * {
   background: var(--blush);
 }
 
-.period-row.is-now + .row {
+.periods tbody :is(.is-now, .is-now + tr) > * {
   border-color: transparent;
+}
+
+.periods .is-now > :first-child {
+  border-radius: var(--round) 0 0 var(--round);
+}
+
+.periods .is-now > :last-child {
+  border-radius: 0 var(--round) var(--round) 0;
 }
 
 .tools {

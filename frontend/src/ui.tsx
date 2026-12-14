@@ -127,6 +127,8 @@ export function Dialog({ title, children, onClose }: { title: string; children: 
     <dialog
       ref={ref} className="dialog" aria-labelledby={id}
       onCancel={(event) => { event.preventDefault(); onClose() }}
+      // The browser can close it without asking. Left unnoticed, it would never open again.
+      onClose={({ currentTarget }) => { if (currentTarget.isConnected && !currentTarget.open) onClose() }}
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
     >
       <div className="dialog-inner">

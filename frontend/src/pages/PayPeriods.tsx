@@ -34,19 +34,33 @@ export function PayPeriodsPage() {
   }
 
   const list = (
-    <ul className="rows">
-      {rows.map((row) => (
-        <li key={row.number} className={`row period-row${row.isCurrent ? ' is-now' : ''}`} aria-current={row.isCurrent ? 'date' : undefined}>
-          <b className="number"><span className="sr-only">Pay period </span>{row.number}</b>
-          <strong>{row.range}{row.isCurrent && <em className="tag">Now</em>}</strong>
-          <span className="row-note">Due {row.due || 'not set'}, payday {row.pay || 'not set'}</span>
-          <span className="row-actions">
-            <button type="button" className="link" aria-label={`Edit pay period ${row.number}`}
-              onClick={() => setEditing({ number: row.number, isNew: false, values: row.values })}>Edit</button>
-          </span>
-        </li>
-      ))}
-    </ul>
+    <table className="periods">
+      <thead>
+        <tr>
+          <th scope="col">Period</th>
+          <th scope="col">Start</th>
+          <th scope="col">End</th>
+          <th scope="col">Due</th>
+          <th scope="col">Payday</th>
+          <td />
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ number, end, isCurrent, values }) => (
+          <tr key={number} className={isCurrent ? 'is-now' : undefined} aria-current={isCurrent ? 'date' : undefined}>
+            <th scope="row">{number}{isCurrent && <em className="tag">Now</em>}</th>
+            <td data-label="Start">{fullDate(values.start)}</td>
+            <td data-label="End">{fullDate(end)}</td>
+            <td data-label="Due">{fullDate(values.due) || 'Not set'}</td>
+            <td data-label="Payday">{fullDate(values.pay) || 'Not set'}</td>
+            <td className="period-edit">
+              <button type="button" className="link" aria-label={`Edit pay period ${number}`}
+                onClick={() => setEditing({ number, isNew: false, values })}>Edit</button>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 
   return (
@@ -109,11 +123,17 @@ export function YearPicker({ years, year, onYear, onDelete }: YearPickerProps) {
   )
 }
 
+/** "Apr 5, 2026". Always with the year, since pay periods run into the next one. */
+function fullDate(iso: string, daysLater = 0) {
+  const date = fromIso(iso)
+  if (!iso || Number.isNaN(date.getTime())) return ''
+  date.setDate(date.getDate() + daysLater)
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
 function endOf(start: string) {
-  const date = fromIso(start)
-  if (!start || Number.isNaN(date.getTime())) return ''
-  date.setDate(date.getDate() + 13)
-  return `Ends ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
+  const end = fullDate(start, 13)
+  return end && `Ends ${end}`
 }
 
 interface PeriodDialogProps {
