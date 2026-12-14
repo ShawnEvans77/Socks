@@ -26,7 +26,7 @@ If you don't want an installer, download **Socks.zip** from the same page. Unzip
 
 ### Update or remove
 
-- To update, download the new `SocksSetup.exe` and open it. Your employees, pay periods and timesheets stay.
+- To update, download the new `SocksSetup.exe` and open it. It closes Socks if it is open, so finish the timesheet you are making first. Your employees, pay periods and timesheets stay.
 - New pay periods and days off that come with an update are not added on their own. Open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add them.
 - To remove Socks, open **Settings > Apps** in Windows, find Socks and uninstall it. Your data and timesheets stay on your computer until you delete them.
 
@@ -43,7 +43,7 @@ Everything stays on your computer. Socks comes with pay periods and days off, an
 
 ### Add yourself
 
-Open **employees** and press **Add employee**. Type your name, EMPLID, hourly pay and department, click the days you work, and type your hours.
+Open **employees** and press **Add employee**. Type your name, EMPLID, hourly pay, department, department number and extension. Then click the days you work, and type your hours.
 
 You can type times the short way. For example, `9` and `5` become `9 AM` and `5 PM`, and `930`, `2:15p`, `14:00` and `noon` also work. Press **Second shift** if you work two shifts in one day.
 
@@ -51,11 +51,11 @@ You can type times the short way. For example, `9` and `5` become `9 AM` and `5 
 
 ### Make a timesheet
 
-1. Press **start**, then pick your name.
+1. Press **start**, then pick your name. If the last pay period's timesheet can still be handed in on time, Socks reminds you here. Press **Make that one** to make it.
 
    ![Picking whose timesheet to make](docs/screenshots/start.png)
 
-2. Check the pay period. Press **Change pay period** to use a different one.
+2. Check the pay period. Socks picks the current one. Press **Change pay period** to use a different one.
 3. Answer **Did anything change?** If you worked your usual hours, press **no** and your timesheet is made.
 
    ![The question "Did anything change?"](docs/screenshots/timesheet.png)
@@ -66,9 +66,11 @@ You can type times the short way. For example, `9` and `5` become `9 AM` and `5 
 
    ![Picking the days that were different](docs/screenshots/timesheet-changes.png)
 
-5. Press **Make my timesheet**. You can then download or open the PDF, and you can see when it is due and when you get paid.
+5. Press **Make my timesheet**. The next page shows the timesheet, your hours for each week, what changed, when it is due and when you get paid. Press **Download PDF** or **Open PDF** to get the file.
 
    ![The finished timesheet](docs/screenshots/result.png)
+
+If you made a mistake, press **Change something** to go back to your answers. Press **Make another** to start a new timesheet.
 
 Changes only apply to the timesheet you are making. Your saved schedule stays the same.
 
@@ -82,7 +84,7 @@ Changes only apply to the timesheet you are making. Your saved schedule stays th
 
 ![The employees page](docs/screenshots/employees.png)
 
-**pay periods** lists each period with its due date and payday. Socks comes with #22 of 2026 to #4 of 2027, which run from December 13, 2026 to April 17, 2027. When you add a new one, Socks fills in the next number and dates for you.
+**pay periods** lists each period with its due date and payday. Socks comes with #22 of 2026 to #4 of 2027, which run from December 13, 2026 to April 17, 2027. When you add a new one, Socks fills in the next number and dates for you. Press **Edit** to change or delete a period. The buttons at the bottom delete a whole year at once.
 
 ![The pay periods page](docs/screenshots/pay-periods.png)
 
@@ -92,13 +94,17 @@ Changes only apply to the timesheet you are making. Your saved schedule stays th
 
 If you delete a standard pay period or day off by accident, a **Restore** button appears at the bottom of that page.
 
+### Dark mode
+
+Press the moon at the top right to switch to dark colors, and the sun to switch back. Socks remembers your choice. Until you press it, Socks uses the same setting as your computer.
+
 ## Use the command line program
 
 Open **Socks Command Line** from the Start menu. It shows this menu:
 
 ```text
   ══════════════════════════════════════════════════
-  SOCKS  1.2.0
+  SOCKS  1.2.1
   ══════════════════════════════════════════════════
   1  Make a timesheet
   2  Employees, pay periods and days off
@@ -201,6 +207,17 @@ Answer `y` to record missed days, missed shifts, and extra or different hours. T
   ▶ end time for 01/16: 2
   ✔  01/16: 10 AM to 2 PM, 4 hours
   ✔  Recorded extra work for 1 date(s).
+
+  ══════════════════════════════════════════════════
+  Generating timesheet...
+  ══════════════════════════════════════════════════
+
+  ✔  28 hours  (week 1: 11, week 2: 17)
+  ℹ  You missed Fri, Jan 15
+  ℹ  You missed Mon, Jan 11, 1 PM to 5 PM
+  ℹ  You worked Sat, Jan 16, 10 AM to 2 PM
+  ✔  Saved  →  Ada_Lovelace_Timesheet_24_2027.pdf
+  ℹ  Timesheet is due on 01/25/2027. You will be paid on 02/18/2027.
 ```
 
 ### Change employees, pay periods and days off
@@ -275,7 +292,7 @@ Run every command from the `Socks` folder. If you don't have `py`, use `python` 
 
 Press `Ctrl+C` in the terminal to stop `py -m web`. Add `--port 5051` to use another port, or `--no-browser` to keep the browser closed. The app has no login and only accepts visits from your own computer, so don't put it on a network.
 
-This copy keeps its own data, separate from the installed app. Employees, pay periods and days off are in `resources/database/socks.db`, and timesheets are in `timesheets`. Git ignores both, so your information is never committed. To start over, delete `socks.db`.
+This copy keeps its own data, separate from the installed app. Employees, pay periods and days off are in `resources/database/socks.db`, and timesheets are in `timesheets`. Git ignores both, so your information is never committed. To start over, delete `socks.db`. To keep the data and timesheets somewhere else, set the `SOCKS_HOME` environment variable to a folder.
 
 ## What Socks checks
 
@@ -286,7 +303,7 @@ This copy keeps its own data, separate from the installed app. Employees, pay pe
 
 ## Work on the code
 
-The server is Flask, the pages are React and TypeScript, and the data is in SQLite. Socks fills in the PDF with pypdf and ReportLab.
+The server is Flask, the pages are React and TypeScript, and the data is in SQLite. Socks fills in the PDF with pypdf and ReportLab. The Windows app shows the same pages in its own window with pywebview.
 
 Run the tests with:
 
@@ -312,6 +329,10 @@ To build `SocksSetup.exe` and `Socks.zip` into `release/out`, install [Inno Setu
 py -m pip install -r release/requirements.txt
 py release/build.py
 ```
+
+To try the built programs, unzip `Socks.zip` and run `py release/smoke_test.py <folder>` with the folder that has `Socks.exe` in it. It adds an employee and makes a timesheet in both programs, and it never touches your own data.
+
+Pushing a version tag such as `v1.2.1` makes GitHub build, test and publish a release. The steps are in [PROGRESS.md](PROGRESS.md).
 
 ## Why I made it
 
