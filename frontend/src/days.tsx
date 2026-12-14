@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
-import { Icon } from './ui'
-import { HINT, readDay, type Times } from './time'
+import { CloseButton, Icon } from './ui'
+import { readDay, type Times } from './time'
 
 // The day buttons and the hours row, shared by the timesheet and the employee form.
 
@@ -9,7 +9,6 @@ export type Look = 'worked' | 'off' | 'closed' | 'missed' | 'extra' | 'open'
 interface TileProps {
   name: string
   date?: number
-  month?: string
   /** Read out instead of the short name and date. */
   label: string
   state: string
@@ -18,13 +17,15 @@ interface TileProps {
   onPick: () => void
 }
 
-export function DayTile({ name, date, month, label, state, look, picked, onPick }: TileProps) {
+// The color alone says worked or off. Anything less usual gets its word.
+const PLAIN: Look[] = ['worked', 'off', 'open']
+
+export function DayTile({ name, date, label, state, look, picked, onPick }: TileProps) {
   return (
     <button type="button" className={`tile is-${look}`} aria-pressed={picked} aria-label={`${label}, ${state}`} onClick={onPick}>
       <span className="tile-name">{name}</span>
       {date !== undefined && <strong className="tile-date">{date}</strong>}
-      {month && <span className="tile-month">{month}</span>}
-      <span className="tile-state">{state}</span>
+      {!PLAIN.includes(look) && <span className="tile-state">{state}</span>}
     </button>
   )
 }
@@ -33,6 +34,8 @@ interface HoursProps {
   dayName: string
   times: Times
   onChange: (times: Times) => void
+  /** Takes the whole day away. */
+  onRemove: () => void
   /** The form was sent, so empty fields are now mistakes too. */
   sent: boolean
   serverError?: string
@@ -41,67 +44,69 @@ interface HoursProps {
   same?: { label: string; copy: () => void }
 }
 
-const FIELDS = ['Start', 'End', 'Second start', 'Second end']
+const FIELDS = ['start', 'end', 'second start', 'second end']
 
-export function Hours({ dayName, times, onChange, sent, serverError, autoFocus, same }: HoursProps) {
+/** One line: the hours, then an X that closes the second shift, or the day when there isn't one. */
+export function Hours({ dayName, times, onChange, onRemove, sent, serverError, autoFocus, same }: HoursProps) {
   const id = useId()
   // The field being typed in shows exactly what was typed. The others show what
   // was understood, so "9" turns into "9 AM" when you leave it.
   const [typing, setTyping] = useState<{ at: number; text: string } | null>(null)
-  const [second, setSecond] = useState(Boolean(times[2] || times[3]))
-  const { shown, said, problem } = readDay(times)
+  const [second, setSecond] = useState(false)
+  const [added, setAdded] = useState(false)
+  // Hours copied from another day can bring a second shift with them.
+  if (!second && (times[2] || times[3])) setSecond(true)
+  const { shown, problem } = readDay(times)
   const tell = problem && (sent || (!problem.empty && !typing)) ? problem : null
-  const line = tell?.text ?? (problem ? HINT : serverError || said)
+  const error = problem ? tell?.text : serverError
 
-  const type = (at: number, text: string) => {
-    setTyping({ at, text })
-    onChange(times.with(at, text) as Times)
+  const field = (at: number) => {
+    const wrong = tell ? tell.at === at : Boolean(error) && at === 0
+    return (
+      <label className={`box time${wrong ? ' is-wrong' : ''}`}>
+        <span className="prefix">{at % 2 ? 'End' : 'Start'}</span>
+        <input
+          type="text" autoComplete="off" spellCheck={false}
+          value={typing?.at === at ? typing.text : shown[at]}
+          aria-label={`${dayName}, ${FIELDS[at]}`} aria-describedby={error ? id : undefined} aria-invalid={wrong || undefined}
+          autoFocus={at === 0 ? autoFocus : at === 2 && added}
+          onFocus={(event) => event.target.select()}
+          onChange={(event) => {
+            setTyping({ at, text: event.target.value })
+            onChange(times.with(at, event.target.value) as Times)
+          }}
+          onBlur={() => setTyping(null)}
+        />
+      </label>
+    )
   }
 
-  const field = (at: number) => (
-    <label key={at}>
-      {FIELDS[at]}
-      <input
-        className="time" type="text" autoComplete="off" spellCheck={false}
-        value={typing?.at === at ? typing.text : shown[at]}
-        aria-label={`${dayName}, ${FIELDS[at]!.toLowerCase()}`} aria-describedby={id}
-        aria-invalid={tell?.at === at || (serverError && !problem && at === 0) ? true : undefined}
-        autoFocus={autoFocus && at === 0}
-        onFocus={(event) => event.target.select()}
-        onChange={(event) => type(at, event.target.value)}
-        onBlur={() => setTyping(null)}
-      />
-    </label>
-  )
+  function close() {
+    if (!second) return onRemove()
+    setSecond(false)
+    onChange([times[0], times[1], '', ''])
+  }
 
   return (
-    <div className="hours">
-      <div className="hours-fields">
+    <>
+      <div className="hours">
         <div className="shift">{field(0)}<i className="dash" />{field(1)}</div>
-        {second && <div className="shift">{field(2)}<i className="dash" />{field(3)}</div>}
-      </div>
-      <p id={id} role="status" className={tell || (!problem && serverError) ? 'said wrong' : problem ? 'said hint' : 'said'}>{line}</p>
-      <p className="hours-more">
-        <button
-          type="button" className="link"
-          onClick={() => {
-            if (second) onChange([times[0], times[1], '', ''])
-            setSecond(!second)
-          }}
-        >
-          {second ? 'Remove second shift' : 'Add a second shift'}
-        </button>
-        {same && !problem && (
-          <button type="button" className="pill-btn" onClick={same.copy}><Icon name="check" />{same.label}</button>
+        {second ? <div className="shift">{field(2)}<i className="dash" />{field(3)}</div> : (
+          <button type="button" className="add-shift" aria-label={`Add a second shift on ${dayName}`} onClick={() => { setAdded(true); setSecond(true) }}>
+            <Icon name="plus" />Second shift
+          </button>
         )}
-      </p>
-    </div>
+        {same && !problem && <button type="button" className="pill-btn" onClick={same.copy}>{same.label}</button>}
+      </div>
+      <CloseButton label={second ? `Remove the second shift on ${dayName}` : `Remove ${dayName}`} onClick={close} />
+      {error && <p id={id} role="alert" className="wrong">{error}</p>}
+    </>
   )
 }
 
 export const isBlank = (times: Times) => times.every((text) => !text.trim())
 export const isReady = (times: Times) => !readDay(times).problem
 
-/** "Same hours for Monday", or for "the other 3 days". */
+/** "Same for Monday", or "Same for the other 3 days". */
 export const sameLabel = (blank: string[]) =>
-  blank.length === 1 ? `Same hours for ${blank[0]}` : `Same hours for the other ${blank.length} days`
+  blank.length === 1 ? `Same for ${blank[0]}` : `Same for the other ${blank.length} days`

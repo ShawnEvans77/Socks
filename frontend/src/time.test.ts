@@ -68,13 +68,13 @@ test('says each problem and points to its field', () => {
   }
 })
 
-test('says the hours back', () => {
-  expect(day('9', '5').said).toBe('9 AM to 5 PM, 8 hours')
-  expect(day('9', '10').said).toBe('9 AM to 10 AM, 1 hour')
-  expect(day('9', '1230', '130', '5').said).toBe('9 AM to 12:30 PM, 1:30 PM to 5 PM, 7 hours')
+test('counts the hours', () => {
+  expect(day('9', '5').hours).toBe(8)
+  expect(day('9', '1230', '130', '5').hours).toBe(7)
   // The later shift can be typed first.
-  expect(day('1', '5', '9', '12').said).toBe('9 AM to 12 PM, 1 PM to 5 PM, 7 hours')
+  expect(day('1', '5', '9', '12').hours).toBe(7)
   expect(day('9', '9:20').hours).toBe(0.33)
+  expect(day('9', 'later').hours).toBe(0)
 })
 
 test('waits for a start before guessing an end', () => {

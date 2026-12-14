@@ -1,0 +1,59 @@
+/* The list of timesheets. */
+.sheets + .sheets {
+  margin-top: 40px;
+}
+
+.sheets h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 14px;
+  margin-bottom: 12px;
+}
+
+.sheets h2 span {
+  color: var(--ink-2);
+  font: 500 1.125rem/1.5 var(--body);
+  letter-spacing: 0;
+}
+
+.sheets .card {
+  padding-block: 6px;
+}
+
+.sheet-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 16px;
+  min-height: 72px;
+}
+
+.sheet-row + .sheet-row {
+  border-top: 1px solid var(--line);
+}
+
+.sheet-row strong {
+  font: 700 1.25rem/1.2 var(--display);
+  letter-spacing: -0.01em;
+}
+
+.sheet-actions {
+  display: flex;
+  gap: 22px;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .sheet-row {
+    padding-block: 12px 4px;
+  }
+
+  .sheet-row .sock {
+    grid-row: 1 / 3;
+  }
+
+  .sheet-actions {
+    grid-column: 2;
+  }
+}

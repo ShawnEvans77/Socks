@@ -5,7 +5,7 @@
   border: 0;
   border-top: 57px solid transparent;
   border-image: none;
-  border-radius: 22px;
+  border-radius: var(--round-l);
   background: url(../knit.svg) center 0 / auto repeat-x border-box, linear-gradient(var(--card), var(--card)) padding-box;
   color: var(--ink);
   box-shadow: var(--float);
@@ -60,7 +60,7 @@ body:has(.dock) .toasts {
   gap: 12px;
   max-width: 100%;
   padding: 8px 8px 8px 22px;
-  border-radius: 16px;
+  border-radius: var(--round);
   background: var(--ink);
   color: var(--page);
   box-shadow: var(--float);

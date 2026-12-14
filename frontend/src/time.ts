@@ -5,7 +5,6 @@
 export type Times = [string, string, string, string]
 
 export const NO_TIMES: Times = ['', '', '', '']
-export const HINT = 'Type a time like 9 AM or 2:15 PM'
 const NOT_A_TIME = "That isn't a time. Try 9 AM or 2:15 PM."
 const NOON = 12 * 60
 
@@ -54,7 +53,7 @@ export function readShift(startText: string, endText: string): [number | null, n
   return [from, to]
 }
 
-export function formatTime(minutes: number): string {
+function formatTime(minutes: number): string {
   const hour = Math.floor(minutes / 60)
   const past = minutes % 60
   return `${hour % 12 || 12}${past ? `:${String(past).padStart(2, '0')}` : ''} ${hour < 12 ? 'AM' : 'PM'}`
@@ -77,8 +76,6 @@ export interface ReadDay {
   /** What to show in each field: "9" as "9 AM" once it is understood. */
   shown: Times
   hours: number
-  /** "9 AM to 5 PM, 8 hours" */
-  said: string
   problem: Problem | null
 }
 
@@ -113,8 +110,5 @@ export function readDay(texts: Times): ReadDay {
   }
   const problem = problems[0] ?? null
   const hours = problem ? 0 : toHours(shifts.reduce((sum, [start, end]) => sum + end - start, 0))
-  const said = problem
-    ? ''
-    : `${shifts.map((shift) => shift.map(formatTime).join(' to ')).join(', ')}, ${sayHours(hours)}`
-  return { shown, hours, said, problem }
+  return { shown, hours, problem }
 }

@@ -12,7 +12,7 @@
   gap: 18px 20px;
   padding: 24px;
   border: 2px solid var(--line);
-  border-radius: 20px;
+  border-radius: var(--round-l);
   background: var(--card);
   box-shadow: var(--stand);
   text-decoration: none;
@@ -45,23 +45,10 @@
   font: 750 1.625rem/1.15 var(--display);
 }
 
-.staff-text .needed {
-  display: block;
-  width: fit-content;
-  margin-top: 2px;
-  padding: 0 10px;
-  border-radius: 8px;
+.tag.is-needed {
+  align-self: start;
   background: var(--gold);
   color: var(--on-gold);
-}
-
-.staff-edit {
-  align-self: start;
-  padding: 6px 16px;
-  border-radius: 10px;
-  background: var(--blush);
-  color: var(--maroon-ink);
-  font-weight: 650;
 }
 
 .week {
@@ -75,7 +62,7 @@
   display: grid;
   place-items: center;
   height: 38px;
-  border-radius: 9px;
+  border-radius: var(--round-s);
   background: var(--quiet);
   color: var(--ink-2);
   font-size: 1rem;
@@ -86,10 +73,6 @@
 .week .on {
   background: var(--maroon);
   color: var(--on-maroon);
-}
-
-.employee {
-  max-width: 900px;
 }
 
 .employee > .card + .card {
@@ -105,7 +88,7 @@
 .badge.is-big {
   width: 136px;
   height: 136px;
-  border-radius: 24px;
+  border-radius: var(--round-l);
 }
 
 .fields {
@@ -114,9 +97,23 @@
   gap: 14px 18px;
 }
 
+/* Adding someone: both names on one line, the rest on the next. */
+.fields.is-new {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.is-new .field {
+  grid-column: span 2;
+}
+
+.is-new .field:nth-child(-n + 2) {
+  grid-column: span 3;
+}
+
 .field {
   display: grid;
-  flex: 1 1 230px;
+  flex: 1 1 200px;
   align-content: start;
   gap: 4px;
 }
@@ -134,7 +131,7 @@
   align-items: center;
   min-height: 58px;
   border: 2px solid var(--edge);
-  border-radius: 13px;
+  border-radius: var(--round);
   background: var(--card);
   overflow: clip;
 }
@@ -184,26 +181,7 @@ input::-webkit-inner-spin-button {
   margin-top: 20px;
 }
 
-.week-rows {
-  margin-top: 8px;
-}
-
-.week-row {
-  display: grid;
-  grid-template-columns: 130px minmax(0, 1fr) 44px;
-  gap: 8px 20px;
-  padding-block: 14px;
-  animation: rise 380ms var(--out) both;
-}
-
-.week-row + .week-row {
-  border-top: 1px solid var(--line);
-}
-
-.week-row h3 {
-  padding-top: 37px;
-}
-
-.week-row > .round {
-  margin-top: 28px;
+.employee .day-rows {
+  margin-top: 12px;
+  padding: 0;
 }

@@ -27,6 +27,10 @@
   --veil: rgb(40 12 22 / 0.5);
   /* Things you can press stand on a solid edge and sink when pressed. */
   --stand: 0 5px 0 var(--line);
+  /* Corners: cards, then buttons and boxes, then small things. */
+  --round-l: 28px;
+  --round: 18px;
+  --round-s: 12px;
   --float: 0 10px 30px rgb(50 10 25 / 0.22);
   --display: 'Bricolage Grotesque Variable', 'Bahnschrift', system-ui, sans-serif;
   --body: 'Figtree Variable', 'Segoe UI', system-ui, sans-serif;

@@ -13,7 +13,7 @@
   margin-inline: -16px;
   padding-inline: 16px;
   border-color: transparent;
-  border-radius: 20px;
+  border-radius: var(--round);
   background: var(--blush);
 }
 
@@ -37,7 +37,7 @@ select {
   min-height: 54px;
   padding: 0 18px;
   border: 2px solid var(--edge);
-  border-radius: 13px;
+  border-radius: var(--round);
   background: var(--card);
   font-weight: 600;
 }
@@ -47,6 +47,12 @@ select {
   grid-template-columns: minmax(0, 1fr) 340px;
   align-items: start;
   gap: 20px;
+}
+
+/* The calendar follows the list, which shows its month. */
+.days-off > :first-child {
+  position: sticky;
+  top: 20px;
 }
 
 .month-head {
@@ -78,7 +84,7 @@ select {
   min-height: 66px;
   padding: 0;
   border: 2px solid transparent;
-  border-radius: 14px;
+  border-radius: var(--round);
   background: var(--quiet);
   font: 700 1.375rem/1 var(--display);
   transition: translate 200ms var(--out), background-color 180ms;

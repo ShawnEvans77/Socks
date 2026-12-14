@@ -7,9 +7,9 @@
 
 .ask .tiles {
   margin-top: 26px;
-  padding: 18px;
+  padding: 20px;
   border: 2px solid var(--line);
-  border-radius: 22px;
+  border-radius: var(--round-l);
   background: var(--card);
 }
 
@@ -18,10 +18,10 @@
   display: grid;
   align-content: center;
   justify-items: center;
-  min-height: 98px;
+  min-height: 112px;
   padding: 6px 2px;
   border: 2px solid transparent;
-  border-radius: 14px;
+  border-radius: var(--round);
   background: var(--quiet);
   line-height: 1.2;
   transition: translate 160ms, background-color 180ms, color 180ms;
@@ -43,25 +43,13 @@
 }
 
 .tile-date {
-  font: 750 1.75rem/1.1 var(--display);
+  font: 750 2rem/1.1 var(--display);
 }
 
-.tile-month {
-  position: absolute;
-  white-space: nowrap;
-  top: -9px;
-  left: 12px;
-  padding: 0 8px;
-  border: 2px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--ink);
-  font-size: 1rem;
-  font-weight: 650;
-  line-height: 1.3;
-}
-
+/* Hangs at the bottom, so every date stays on one line. */
 .tile-state {
+  position: absolute;
+  bottom: 7px;
   font-size: 1rem;
 }
 
@@ -97,7 +85,7 @@
 }
 
 .is-week .tile {
-  min-height: 84px;
+  min-height: 76px;
 }
 
 .is-week .tile-name {

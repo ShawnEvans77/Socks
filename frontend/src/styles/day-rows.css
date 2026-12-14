@@ -1,43 +1,39 @@
-/* What happened on each picked day. */
+/* One line for each picked day: its name, its hours, and an X. */
 .day-rows {
-  display: grid;
-  gap: 12px;
-  margin-top: 16px;
-  text-align: left;
+  padding-block: 8px;
 }
 
-.day-rows:empty {
-  display: none;
+form > .alert,
+.ask .day-rows {
+  margin-top: 16px;
 }
 
 .day-row {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr) 44px;
+  grid-template-columns: 140px minmax(0, 1fr) 44px;
   align-items: start;
-  gap: 8px 20px;
-  padding: 16px 16px 16px 26px;
+  gap: 10px 20px;
+  padding-block: 16px;
   animation: rise 380ms var(--out) both;
 }
 
-.day-row > header {
-  display: contents;
+.day-row + .day-row {
+  border-top: 2px solid var(--quiet);
 }
 
-.day-row h2 {
-  grid-column: 1;
-  align-self: start;
-  padding-top: 14px;
-  font-size: 1.375rem;
-}
-
-.day-row > header > .round {
-  grid-column: 3;
-  grid-row: 1;
-  margin-top: 4px;
-}
-
-.day-row > :not(header) {
+.day-row > * {
   grid-column: 2;
+}
+
+.day-row > :is(h2, h3) {
+  grid-column: 1;
+  font-size: 1.375rem;
+  line-height: 54px;
+}
+
+.day-row > .round {
+  grid-column: 3;
+  margin-top: 5px;
 }
 
 .picks {
@@ -47,10 +43,10 @@
 }
 
 .pick {
-  min-height: 50px;
-  padding: 6px 20px;
+  min-height: 54px;
+  padding: 6px 18px;
   border: 2px solid var(--line);
-  border-radius: 13px;
+  border-radius: var(--round);
   background: var(--card);
   font-weight: 650;
   transition: background-color 160ms, border-color 160ms;
@@ -77,96 +73,61 @@
 }
 
 .hours {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: end;
-  gap: 0 24px;
-}
-
-.hours-fields {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 28px;
-  grid-row: 1 / span 2;
+  align-items: center;
+  gap: 10px 24px;
+  min-height: 54px;
 }
 
 .shift {
   display: flex;
-  align-items: end;
+  align-items: center;
   gap: 10px;
-}
-
-.shift label {
-  display: grid;
-  color: var(--ink-2);
-  font-size: 1rem;
-  font-weight: 600;
 }
 
 .dash {
   width: 12px;
   height: 2px;
-  margin-bottom: 26px;
   background: var(--edge);
 }
 
-.time {
-  width: 122px;
-  height: 54px;
-  padding: 0 16px;
-  border: 2px solid var(--edge);
-  border-radius: 13px;
-  background: var(--card);
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--ink);
+.box.time {
+  align-items: baseline;
+  width: 164px;
+  min-height: 54px;
 }
 
-.time:focus {
-  border-color: var(--maroon-ink);
-  outline: 3px solid var(--focus);
-  outline-offset: 0;
+.box.time .prefix {
+  padding-left: 16px;
+  font-size: 1.0625rem;
 }
 
-.time[aria-invalid] {
-  border-color: var(--error);
-  box-shadow: inset 0 0 0 1px var(--error);
+.box.time input {
+  height: 50px;
+  padding: 0 8px;
 }
 
-.said {
-  font-size: 1.125rem;
-}
-
-.hours .said {
-  align-self: end;
-}
-
-.hours-more {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-}
-
-.hours:has(.shift + .shift) {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.hours:has(.shift + .shift) > .hours-fields {
-  grid-row: auto;
-}
-
-.hours:has(.shift + .shift) > .said {
-  margin-top: 10px;
-}
-
-.pill-btn {
+.add-shift {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  padding: 0 18px 0 14px;
-  border-radius: 12px;
+  padding: 0 8px;
+  border-radius: var(--round-s);
+  color: var(--ink-2);
+  font-weight: 600;
+  transition: color 160ms;
+}
+
+.add-shift:hover {
+  color: var(--maroon-ink);
+}
+
+.pill-btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--round-s);
   background: var(--gold);
   color: var(--on-gold);
   font-weight: 650;
@@ -186,11 +147,12 @@
   align-items: center;
   gap: 14px;
   margin-top: 24px;
-  padding: 12px 14px 16px 12px;
+  padding: 12px 14px 16px;
   border: 2px solid var(--line);
-  border-radius: 20px;
+  border-radius: var(--round-l);
   background: var(--card);
-  box-shadow: var(--float);
+  /* Under its edge, a strip of page hides what scrolls past below. */
+  box-shadow: var(--stand), 0 40px 0 var(--page);
 }
 
 .dock-total {

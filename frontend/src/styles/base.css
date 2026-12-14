@@ -128,7 +128,7 @@ main:focus {
   top: -80px;
   left: 16px;
   padding: 12px 18px;
-  border-radius: 12px;
+  border-radius: var(--round-s);
   background: var(--ink);
   color: var(--page);
 }

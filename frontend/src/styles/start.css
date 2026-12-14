@@ -1,0 +1,146 @@
+/* Start: everyone's sock hangs over the edge of their own card. */
+.start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: clamp(32px, 7dvh, 72px);
+  text-align: center;
+}
+
+.start-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 20px;
+  font-size: 1.25rem;
+}
+
+.start-period.is-due {
+  padding: 10px 12px 10px 24px;
+  border-radius: var(--round);
+  background: var(--gold);
+  color: var(--on-gold);
+}
+
+.start-period .btn {
+  border: 0;
+  background: var(--on-gold);
+  color: #fff;
+  box-shadow: none;
+}
+
+.start-people {
+  --sock: 172px;
+
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 64px 24px;
+  width: 100%;
+  padding-top: 44px;
+}
+
+.start-people > li {
+  flex: 0 1 246px;
+  min-width: 0;
+}
+
+.start-people.is-many {
+  --sock: 100px;
+
+  gap: 48px 20px;
+}
+
+.start-people.is-many > li {
+  flex-basis: 196px;
+}
+
+.start-person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  padding: 0 16px 34px;
+  border: 2px solid var(--line);
+  border-radius: var(--round-l);
+  background: var(--card);
+  box-shadow: 0 6px 0 var(--line);
+  text-decoration: none;
+  transition: translate 140ms var(--out), box-shadow 140ms var(--out), border-color 160ms;
+}
+
+.start-person .sock {
+  width: var(--sock);
+  height: var(--sock);
+  margin-top: calc(var(--sock) * -0.26);
+  transform-origin: 44% 8%;
+}
+
+.start-person strong {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  margin-top: 22px;
+  font: 750 1.75rem/1.12 var(--display);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.is-many .start-person {
+  padding-bottom: 20px;
+  border-radius: var(--round-l);
+}
+
+.is-many .start-person strong {
+  margin-top: 10px;
+  font-size: 1.25rem;
+}
+
+.start-person:hover {
+  border-color: var(--maroon);
+  box-shadow: 0 9px 0 var(--maroon);
+  translate: 0 -3px;
+}
+
+.start-person:hover .sock {
+  animation: wiggle 700ms ease-in-out;
+}
+
+.start-person:active {
+  box-shadow: 0 0 0 var(--maroon);
+  translate: 0 6px;
+}
+
+@media (max-width: 720px) {
+  .start-people,
+  .start-people.is-many {
+    --sock: 100px;
+
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 44px 14px;
+    padding-top: 30px;
+  }
+
+  .start-people > li:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .start-person {
+    padding: 0 10px 20px;
+    border-radius: var(--round-l);
+  }
+
+  .start-person strong {
+    margin-top: 10px;
+    font-size: 1.375rem;
+  }
+
+  .start-period.is-due {
+    justify-content: space-between;
+    padding-left: 18px;
+    font-size: 1.125rem;
+    text-align: left;
+  }
+}

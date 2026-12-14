@@ -214,7 +214,7 @@ def create_app(
                 name = services.timesheet_file_name(employee.name, number)
                 owners.setdefault(name.casefold(), []).append((employee.name, number))
         for sheet in sheets:
-            sheet["owner"], sheet["range"] = "", ""
+            sheet["owner"], sheet["range"], sheet["number"] = "", "", None
             matches = owners.get(sheet["file"].casefold(), [])
             if not matches:
                 continue
@@ -222,6 +222,7 @@ def create_app(
             if abs((dt.datetime.fromtimestamp(sheet["version"]) - start).days) > 180:
                 continue
             sheet["range"] = calendar_view.date_range(start.date(), end.date(), today.year)
+            sheet["number"] = matches[0][1]
             if len(matches) == 1:
                 sheet["owner"] = matches[0][0]
         return sheets
@@ -253,8 +254,18 @@ def create_app(
             current=current,
             hasPeriods=bool(numbers),
             stillDue=still_due,
-            saved=_describe_saved(saved_timesheets(), everyone, pay_table, today),
         )
+
+    @app.get("/api/timesheets")
+    def timesheets():
+        db = get_db()
+        pay_table = load_pay_table(db)
+        sheets = _describe_saved(
+            saved_timesheets(), db.list_employees(), pay_table, dt.date.today())
+        # The newest pay period first, and files that can't be placed last.
+        starts = {number: start for number, (start, _end) in pay_table.get_pay_dict().items()}
+        sheets.sort(key=lambda sheet: starts.get(sheet["number"], dt.datetime.min), reverse=True)
+        return jsonify(timesheets=sheets)
 
     # ── Timesheet ────────────────────────────────────────────────────────────
 
@@ -307,10 +318,6 @@ def create_app(
             period=_period_view(pay_table, number, dt.date.today()) if number else None,
             choices=_period_choices(pay_table),
             days=[_day_json(day) for day in days],
-            usualDays=services.join_words(
-                WEEKDAYS[n][:3] for n, segments in enumerate(employee.schedule) if segments
-            ),
-            closedDays=[day.name for day in days if day.is_holiday and day.scheduled],
         )
 
     @app.post("/api/timesheet")

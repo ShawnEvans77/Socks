@@ -10,10 +10,12 @@ import { Icon, TalkProvider, Trouble } from './ui'
 import { DaysOffPage } from './pages/DaysOff'
 import { EmployeePage } from './pages/Employee'
 import { EmployeesPage } from './pages/Employees'
-import { HomePage } from './pages/Home'
+import { LandingPage } from './pages/Landing'
 import { PayPeriodsPage } from './pages/PayPeriods'
 import { ResultPage } from './pages/Result'
+import { StartPage } from './pages/Start'
 import { TimesheetPage } from './pages/Timesheet'
+import { TimesheetsPage } from './pages/Timesheets'
 
 // index.html sets the saved theme before the first paint.
 function ThemeButton() {
@@ -53,7 +55,7 @@ function App() {
       <header className="top"><div className="top-in">
         <Link className="brand" to="/"><Sock name="thick" size={40} />socks</Link>
         <nav aria-label="Main">
-          <NavLink to="/" className={pathname === '/' || pathname.startsWith('/timesheet') ? 'active' : ''}>timesheets</NavLink>
+          <NavLink to="/timesheets" className={/^\/(start|timesheet)/.test(pathname) ? 'active' : ''}>timesheets</NavLink>
           <NavLink to="/employees">employees</NavLink>
           <NavLink to="/pay-periods">pay periods</NavLink>
           <NavLink to="/days-off">days off</NavLink>
@@ -62,7 +64,9 @@ function App() {
       </div></header>
       <main id="main" tabIndex={-1}>
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/start" element={<StartPage />} />
+          <Route path="/timesheets" element={<TimesheetsPage />} />
           <Route path="/timesheet" element={<TimesheetPage />} />
           <Route path="/timesheet/done" element={<ResultPage />} />
           <Route path="/employees" element={<EmployeesPage />} />

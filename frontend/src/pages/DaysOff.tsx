@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ApiError, fromIso, post, toIso, useData } from '../api'
-import { Icon, Loading, Trouble, useTalk } from '../ui'
+import { CloseButton, Icon, Loading, Trouble, useTalk } from '../ui'
 import { YearPicker } from './PayPeriods'
 
 const say = (date: Date, options: Intl.DateTimeFormatOptions) => date.toLocaleDateString('en-US', options)
@@ -52,10 +52,7 @@ export function DaysOffPage() {
     <div className="page">
       <title>Days off - Socks</title>
       <header className="page-head">
-        <div>
-          <h1 className="title">days off</h1>
-          <p className="lead">Days the college is closed. Tap one to add or remove it.</p>
-        </div>
+        <h1 className="title">days off</h1>
       </header>
 
       <div className="days-off">
@@ -93,7 +90,7 @@ export function DaysOffPage() {
                 return (
                   <li key={iso} className="row">
                     <button type="button" className="off-name" aria-label={`Show ${name}`} onClick={() => setMonth(new Date(year, fromIso(iso).getMonth(), 1))}>{name}</button>
-                    <button type="button" className="link" aria-label={`Remove ${name}`} onClick={() => toggle(iso)}>Remove</button>
+                    <CloseButton label={`Remove ${name}`} onClick={() => toggle(iso)} />
                   </li>
                 )
               })}

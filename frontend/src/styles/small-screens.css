@@ -6,18 +6,18 @@
 }
 
 @media (max-width: 960px) {
-  .period-bar {
-    flex-wrap: wrap;
-    gap: 12px 8px;
-    padding: 14px;
+  /* Leaves room for the sock. */
+  .ask .display {
+    max-width: calc(100% - 170px);
+    font-size: 2.875rem;
   }
 
-  .period-shown {
-    flex: 1;
+  .day-row {
+    column-gap: 12px;
   }
 
-  .period-bar .btn {
-    width: 100%;
+  .box.time {
+    width: 154px;
   }
 
   .result {
@@ -32,16 +32,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .hours {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .hours .hours-fields {
-    grid-row: auto;
-  }
-
-  .hours .said {
-    margin-top: 10px;
+  .days-off > :first-child {
+    position: static;
   }
 }
 
@@ -76,17 +68,14 @@
   }
 
   .choices {
-    grid-template-columns: 1fr;
-    gap: 14px;
+    gap: 12px;
   }
 
   .choice {
-    min-height: 200px;
-    padding: 20px 22px;
-  }
-
-  .choice strong {
-    font-size: 4rem;
+    height: 190px;
+    padding-top: 50px;
+    border-radius: 32px;
+    font-size: 4.5rem;
   }
 
   .who {
@@ -102,10 +91,15 @@
     height: 92px;
   }
 
-  .hero > .display,
-  .ask > .display,
-  .ask form > .display {
+  .ask .display {
     max-width: calc(100% - 70px);
+    font-size: 2.375rem;
+  }
+
+  /* These start below the sock. */
+  .ask form > .display,
+  .ask > .pay-period + .display {
+    max-width: none;
   }
 
   .ask .tiles {
@@ -118,17 +112,11 @@
 
   .tile {
     min-height: 74px;
-    border-radius: 11px;
+    border-radius: 14px;
   }
 
   .tile-date {
     font-size: 1.375rem;
-  }
-
-  .tile-month {
-    top: -12px;
-    left: -4px;
-    padding: 0 4px;
   }
 
   .tile-state {
@@ -143,47 +131,81 @@
     min-height: 60px;
   }
 
-  .is-week .tile-name {
-    font-size: 1.0625rem;
-  }
-
-  .day-row,
-  .week-row {
-    grid-template-columns: minmax(0, 1fr) 44px;
-    padding: 14px 14px 18px 18px;
-  }
-
-  .week-row {
+  .is-week .tile {
     padding-inline: 0;
   }
 
-  .day-row > :not(header),
-  .week-row > .hours {
+  .is-week .tile-name {
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+
+  .staff-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .staff-card:has(.is-needed) .badge {
+    grid-row: span 2;
+  }
+
+  .tag.is-needed {
+    grid-column: 2;
+    justify-self: start;
+    margin: -12px 0 0;
+  }
+
+  .dialog-inner {
+    padding: 22px;
+  }
+
+  .dates {
+    column-gap: 24px;
+  }
+
+  .day-row {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    row-gap: 8px;
+    padding-block: 12px 18px;
+  }
+
+  .day-row > * {
     grid-column: 1 / -1;
   }
 
-  .day-row > header > .round,
-  .week-row > .round {
-    grid-column: 2;
+  .day-row > :is(h2, h3) {
+    grid-column: 1;
     grid-row: 1;
-    margin-top: 0;
+    line-height: 44px;
   }
 
-  .day-row h2,
-  .week-row h3 {
-    padding-top: 9px;
+  .day-row > .round {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
   }
 
   .shift {
     width: 100%;
+    gap: 6px;
   }
 
-  .shift label {
+  .box.time {
     flex: 1;
+    width: 0;
   }
 
-  .time {
-    width: 100%;
+  .box.time .prefix {
+    padding-left: 10px;
+    font-size: 1rem;
+  }
+
+  .box.time input {
+    padding: 0 4px 0 6px;
+    font-size: 1.125rem;
+  }
+
+  .add-shift {
+    padding-left: 0;
   }
 
   .dock {
@@ -205,13 +227,20 @@
     font-size: 1.75rem;
   }
 
-  .ask > .period-bar {
+  .ask > .pay-period {
+    justify-content: space-between;
+    width: auto;
     max-width: none;
-    margin-top: 40px;
+    margin-top: 52px;
+    padding: 18px 20px 20px;
   }
 
-  .period-shown strong {
-    font-size: 1.25rem;
+  .pay-period .btn {
+    width: 100%;
+  }
+
+  .is-new .field:nth-child(n) {
+    grid-column: 1 / -1;
   }
 
   .period-menu li {
@@ -230,10 +259,6 @@
   .emplid {
     flex-direction: column;
     align-items: stretch;
-  }
-
-  .emplid .btn {
-    margin-top: 4px;
   }
 
   .badge.is-big {
@@ -271,10 +296,6 @@
 
   .period-row > strong {
     flex: 1 1 60%;
-  }
-
-  .saved .rows {
-    padding-inline: 20px;
   }
 
   .row-actions {

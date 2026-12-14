@@ -3,10 +3,6 @@
   animation: rise 520ms var(--out) both;
 }
 
-.page.is-still {
-  animation: none;
-}
-
 .pop {
   animation: pop 420ms var(--spring);
 }
@@ -22,20 +18,6 @@
   from {
     opacity: 0;
     translate: 0 -10px;
-  }
-}
-
-@keyframes from-left {
-  from {
-    opacity: 0;
-    translate: -24px;
-  }
-}
-
-@keyframes from-right {
-  from {
-    opacity: 0;
-    translate: 24px;
   }
 }
 

@@ -3,6 +3,7 @@ import {
 } from 'react'
 import { Link } from 'react-router'
 import type { ApiError } from './api'
+import { HangingSocks } from './Sock'
 
 // ── Icons ──
 
@@ -29,17 +30,22 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
 
 // ── Small pieces ──
 
+export const CloseButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <button type="button" className="round small" aria-label={label} onClick={onClick}><Icon name="close" /></button>
+)
+
 export function Loading() {
   return <p className="loading" role="status"><span className="sr-only">Loading</span><i /><i /><i /></p>
 }
 
 export function Trouble({ error }: { error: ApiError }) {
   return (
-    <section className="page narrow">
+    <section className="page ask">
       <title>Something went wrong - Socks</title>
-      <h1 className="title">{error.status === 404 ? 'Not found' : 'Something went wrong'}</h1>
+      <HangingSocks names={['lost']} size={170} />
+      <h1 className="display">{error.status === 404 ? 'Not found' : 'Something went wrong'}</h1>
       <p className="lead">{error.message}</p>
-      <p><Link className="btn go" to="/">Back to the start</Link></p>
+      <Link className="btn go" to="/">Back to the start</Link>
     </section>
   )
 }
@@ -70,7 +76,9 @@ export function Rolling({ value }: { value: number }) {
 }
 
 interface FieldProps {
-  label: string
+  /** Left out when a label for this id is already on the page. */
+  label?: string
+  id?: string
   value: string
   onChange: (value: string) => void
   error?: string
@@ -81,11 +89,12 @@ interface FieldProps {
   autoFocus?: boolean
 }
 
-export function Field({ label, value, onChange, error, prefix, hint, type = 'text', numeric, autoFocus }: FieldProps) {
-  const id = useId()
+export function Field({ label, id: ownId, value, onChange, error, prefix, hint, type = 'text', numeric, autoFocus }: FieldProps) {
+  const madeId = useId()
+  const id = ownId ?? madeId
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      {label && <label htmlFor={id}>{label}</label>}
       <span className={`box${error ? ' is-wrong' : ''}`}>
         {prefix && <span className="prefix">{prefix}</span>}
         <input

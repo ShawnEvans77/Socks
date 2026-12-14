@@ -24,8 +24,11 @@ export interface Period {
 export interface Saved {
   file: string
   version: number
+  /** Empty when more than one person could have this file name. */
   owner: string
+  /** Empty, and number null, when the pay period isn't certain. */
   range: string
+  number: number | null
 }
 
 export interface Home {
@@ -34,7 +37,6 @@ export interface Home {
   current: number | null
   hasPeriods: boolean
   stillDue: Period | null
-  saved: Saved[]
 }
 
 export interface Day {
@@ -52,8 +54,6 @@ export interface Sheet {
   period: Period | null
   choices: { near: PeriodChoice[]; all: PeriodChoice[] }
   days: Day[]
-  usualDays: string
-  closedDays: string[]
 }
 
 /** One thing drawn on the form, in PDF points from the bottom left of the page. */
@@ -138,9 +138,8 @@ export const post = <T = { message: string }>(url: string, body: object) =>
     body: JSON.stringify(body),
   })
 
-/** Load a page's data. The old data stays while a reload is on its way, and with
- * `keep` while another address loads too. */
-export function useData<T>(url: string, keep = false) {
+/** Load a page's data. The old data stays while a reload is on its way. */
+export function useData<T>(url: string) {
   const [state, setState] = useState<{ url: string; data?: T; error?: ApiError }>({ url })
   const [turn, setTurn] = useState(0)
 
@@ -155,7 +154,7 @@ export function useData<T>(url: string, keep = false) {
 
   const reload = useCallback(() => setTurn((n) => n + 1), [])
   const fresh = state.url === url
-  return { data: fresh || keep ? state.data : undefined, error: fresh ? state.error : undefined, reload }
+  return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, reload }
 }
 
 export const pdfUrl = (file: string, version: number) => `/timesheets/${encodeURIComponent(file)}?v=${version}`

@@ -210,7 +210,7 @@ class WebAppTests(unittest.TestCase):
                         self.assertEqual(response.mimetype, types[path.suffix])
 
     def test_every_page_address_serves_the_built_app(self):
-        for url in ("/", "/employees", "/timesheet?employee=Shawn+Evans", "/nope"):
+        for url in ("/", "/start", "/timesheets", "/employees", "/timesheet?employee=Shawn+Evans", "/nope"):
             with self.subTest(url=url), self.client.get(url) as response:
                 self.assertEqual(response.status_code, 200)
                 self.assertIn('<div id="root">', response.get_data(as_text=True))
@@ -251,17 +251,26 @@ class WebAppTests(unittest.TestCase):
         self.db.create_pay_period("2", *(
             (today + dt.timedelta(days=n)).strftime("%m/%d/%Y") for n in (-3, 12, 22)))
         self.make(period="2")
-        self.assertEqual(self.get("/api/home")["saved"][0]["owner"], "Shawn Evans")
+        self.assertEqual(self.get("/api/timesheets")["timesheets"][0]["owner"], "Shawn Evans")
         self.db.create_employee("Dana Evans", weekly(), "90000009", 54)
-        self.assertEqual(self.get("/api/home")["saved"][0]["owner"], "")
+        self.assertEqual(self.get("/api/timesheets")["timesheets"][0]["owner"], "")
+
+    def test_saved_timesheets_are_listed_by_pay_period(self):
+        today = dt.date.today()
+        for number, start in (("2", -17), ("3", -3)):
+            self.db.create_pay_period(number, *(
+                (today + dt.timedelta(days=start + n)).strftime("%m/%d/%Y") for n in (0, 15, 25)))
+        self.make(period="3")
+        self.make(period="2")
+        (self.output / "notes.pdf").write_bytes(b"%PDF")
+        listed = self.get("/api/timesheets")["timesheets"]
+        self.assertEqual([sheet["number"] for sheet in listed], [3, 2, None])
 
     # ── Timesheet ────────────────────────────────────────────────────────────
 
     def test_timesheet_describes_each_day(self):
         sheet = self.get("/api/timesheet?employee=shawn evans&period=1")
         self.assertEqual(len(sheet["days"]), 14)
-        self.assertEqual(sheet["usualDays"], "Mon, Wed and Thu")
-        self.assertEqual(sheet["closedDays"], ["Wed, Apr 8"])
         sunday, monday, wednesday, thursday = (sheet["days"][n] for n in (0, 1, 3, 4))
         self.assertEqual((sunday["rest"], monday["rest"]), ("off", "worked"))
         self.assertEqual(monday["shifts"], [{"text": "1 PM to 4 PM", "minutes": 180}])

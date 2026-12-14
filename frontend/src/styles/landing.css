@@ -1,0 +1,288 @@
+/* Landing. It fills what the header leaves, and everything in it is sized from that space. */
+#root:has(.landing) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 340px;
+}
+
+main:has(.landing) {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  overflow: clip;
+}
+
+.landing {
+  --rose: color-mix(in oklab, var(--maroon-ink) 45%, var(--page));
+  --far: color-mix(in oklab, var(--maroon-ink) 9%, var(--page));
+  --far-trim: color-mix(in oklab, var(--maroon-ink) 15%, var(--page));
+  --size: min(92cqw, 67cqh);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+/* The logo. */
+.logo {
+  position: relative;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  flex: none;
+  width: var(--size);
+  height: var(--size);
+}
+
+.logo > * {
+  grid-area: 1 / 1;
+}
+
+.logo h1 {
+  color: var(--maroon-ink);
+  font-size: calc(var(--size) * 0.36);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+  will-change: transform;
+  -webkit-text-stroke: calc(var(--size) * 0.05) var(--page);
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  translate: 0 8%;
+  animation: logo-in 900ms 250ms var(--spring) both;
+}
+
+/* Keeps the rings out of the gaps between the letters. */
+.logo h1::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 34% 0 18%;
+  background: var(--page);
+}
+
+.logo-sock {
+  width: calc(var(--size) * 0.3);
+  height: auto;
+  translate: -10% -58.5%;
+  transform-origin: 50% 92%;
+  animation: sock-land 900ms 650ms both;
+}
+
+/* The landing stays in the list, or it would play again when the pointer leaves. */
+.landing:has(.band:is(:hover, :focus-visible)) .logo-sock {
+  animation: sock-land 900ms 650ms both, sock-hop 620ms;
+}
+
+/* The rings. */
+.orbit,
+.ring,
+.ring-turn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ring {
+  animation: ring-in 1500ms calc(var(--order) * 110ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ring.is-left {
+  transform: scaleX(-1);
+}
+
+.gap {
+  stroke: var(--page);
+}
+
+rect.gap {
+  fill: var(--page);
+  stroke: none;
+}
+
+.thread {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.ring svg {
+  display: block;
+  overflow: visible;
+}
+
+.ring-turn {
+  animation: orbit 60s linear infinite;
+}
+
+.ring-days path {
+  stroke: color-mix(in oklab, var(--maroon-ink) 18%, var(--page));
+  transition: stroke 600ms;
+}
+
+.ring-days .is-done {
+  stroke: var(--maroon);
+}
+
+.ring-days .is-today {
+  stroke: var(--gold);
+}
+
+@keyframes orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ring-in {
+  from {
+    opacity: 0;
+    rotate: -250deg;
+    scale: 0.4;
+  }
+}
+
+@keyframes logo-in {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+}
+
+@keyframes sock-land {
+  0% {
+    opacity: 0;
+    transform: translateY(-90%) rotate(-24deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+
+  30% {
+    opacity: 1;
+  }
+
+  50% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+
+  62% {
+    transform: scale(1.1, 0.86);
+    animation-timing-function: ease-in-out;
+  }
+
+  80% {
+    transform: scale(0.97, 1.04);
+    animation-timing-function: ease-in-out;
+  }
+}
+
+@keyframes sock-hop {
+  18% {
+    transform: scale(1.08, 0.88);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+
+  48% {
+    transform: translateY(-20%) rotate(-8deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+
+  78% {
+    transform: scale(1.07, 0.9);
+    animation-timing-function: ease-out;
+  }
+}
+
+/* The pay period. Its two lines are kept free until they arrive. */
+.landing-period {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 2.6em;
+  margin-top: 1.5cqh;
+  font: 500 clamp(1.125rem, 3.4cqh, 1.875rem)/1.3 var(--display);
+  letter-spacing: -0.01em;
+}
+
+.landing-period > * {
+  animation: appear 400ms both;
+}
+
+.landing-period strong {
+  font-weight: 750;
+}
+
+/* Start. */
+.band {
+  position: relative;
+  display: block;
+  width: min(88cqw, 58cqh, 520px);
+  margin-top: 2.5cqh;
+  border-radius: 24px;
+  animation: rise 700ms 450ms var(--out) both;
+}
+
+.band svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.band use {
+  fill: none;
+  stroke: var(--maroon);
+  stroke-width: 64;
+}
+
+.band-edge use {
+  stroke: var(--maroon-deep);
+}
+
+.band rect {
+  fill: var(--gold);
+}
+
+.band-edge rect {
+  fill: var(--gold-deep);
+}
+
+.band-cuff path {
+  stroke: var(--maroon);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0.5;
+}
+
+.band-edge .band-cuff path {
+  stroke: none;
+}
+
+.band .band-stripes {
+  stroke: var(--gold);
+  stroke-dasharray: 0 11 2 3 2 64 2 3 2 11;
+}
+
+.band text {
+  fill: var(--on-maroon);
+  font: 750 44px/1 var(--display);
+  letter-spacing: -0.01em;
+  text-anchor: middle;
+}
+
+.band-face {
+  transition: translate 140ms var(--out);
+}
+
+.band:hover .band-face {
+  translate: 0 -3px;
+}
+
+.band:active .band-face {
+  translate: 0 8px;
+}

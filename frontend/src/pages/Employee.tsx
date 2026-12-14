@@ -96,13 +96,10 @@ function Form({ employee, departmentPrefix, defaults }: Employees & { employee?:
       <title>{`${employee?.name ?? 'Add employee'} - Socks`}</title>
       <header className="employee-head">
         <span className="badge is-big"><Sock name={name} size={104} key={name} className="pop" /></span>
-        <div>
-          <h1 className="title">{name || 'Who is it?'}</h1>
-          <p className="lead">{employee ? 'Change anything, then save.' : 'Everyone gets their own sock.'}</p>
-        </div>
+        <h1 className="title">{name || 'Who is it?'}</h1>
       </header>
 
-      <section className="card fields" aria-label="Details">
+      <section className={`card fields${employee ? '' : ' is-new'}`} aria-label="Details">
         {!employee && <>{field('first', 'First name', { autoFocus: true })}{field('last', 'Last name')}</>}
         {field('emplid', 'EMPLID', { numeric: true })}
         {field('payRate', 'Hourly pay', { prefix: '$', numeric: true })}
@@ -119,21 +116,20 @@ function Form({ employee, departmentPrefix, defaults }: Employees & { employee?:
             />
           ))}
         </div>
-        <div className="week-rows">
+        <div className="day-rows">
           {picked.map(({ n, times }) => (
-            <section key={n} className="week-row" aria-label={WEEKDAYS[n]}>
+            <section key={n} className="day-row" aria-label={WEEKDAYS[n]}>
               <h3>{WEEKDAYS[n]}</h3>
               <Hours
                 dayName={WEEKDAYS[n]!} times={times} sent={sent} serverError={errors.dayErrors?.[n]}
                 autoFocus={justPicked.current === n}
-                onChange={(next) => { lastTyped.current = n; setDay(n, { times: next }) }}
+                onChange={(next) => { lastTyped.current = n; setDay(n, { times: next }) }} onRemove={() => toggle(n)}
                 same={source?.n === n && blank.length ? {
                   label: sameLabel(blank.map((day) => WEEKDAYS[day.n]!)),
                   copy: () => setDays(days.map((day) =>
                     (day.picked && isBlank(day.times) ? { ...day, times: readDay(times).shown } : day))),
                 } : undefined}
               />
-              <button type="button" className="round small" aria-label={`Remove ${WEEKDAYS[n]}`} onClick={() => toggle(n)}><Icon name="close" /></button>
             </section>
           ))}
         </div>

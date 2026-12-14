@@ -1,9 +1,19 @@
 import { Link } from 'react-router'
-import { useData, type Employees } from '../api'
+import { useData, WEEKDAYS, type Employee, type Employees } from '../api'
 import { Sock } from '../Sock'
 import { sayHours } from '../time'
 import { Icon, Loading, Trouble } from '../ui'
-import { Week } from './Home'
+
+function Week({ schedule }: Pick<Employee, 'schedule'>) {
+  return (
+    <span className="week">
+      {WEEKDAYS.map((day, n) => {
+        const works = schedule[n]!.some(Boolean)
+        return <i key={day} className={works ? 'on' : ''} aria-hidden={!works}>{day.slice(0, 3)}</i>
+      })}
+    </span>
+  )
+}
 
 export function EmployeesPage() {
   const { data, error } = useData<Employees>('/api/employees')
@@ -24,15 +34,15 @@ export function EmployeesPage() {
                 <span className="badge"><Sock name={person.name} size={60} /></span>
                 <span className="staff-text">
                   <strong>{person.name}</strong>
-                  <span>{sayHours(person.hours)} a week{!person.emplid && <em className="needed">EMPLID needed</em>}</span>
+                  <span>{sayHours(person.hours)} a week</span>
                 </span>
-                <span className="staff-edit">Edit</span>
+                {!person.emplid && <span className="tag is-needed">EMPLID needed</span>}
                 <Week schedule={person.schedule} />
               </Link>
             </li>
           ))}
         </ul>
-      ) : <section className="card empty"><h2>No employees yet</h2><p>Add someone and their usual hours fill in by themselves.</p></section>}
+      ) : <section className="card empty"><h2>No employees yet</h2></section>}
     </div>
   )
 }

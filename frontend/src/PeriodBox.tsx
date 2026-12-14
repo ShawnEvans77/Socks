@@ -72,8 +72,6 @@ export function PeriodBox({ choices, start, onPick }: Props) {
         focusFirstError()
       }}
     >
-      <label htmlFor="period">Pay period</label>
-      <p id="period-error" className="wrong">{error}</p>
       <div className="period-entry">
         <div
           className="period-hover"
@@ -82,7 +80,7 @@ export function PeriodBox({ choices, start, onPick }: Props) {
         >
           <span className={`box${error ? ' is-wrong' : ''}`}>
             <input
-              id="period" value={text} autoComplete="off"
+              id="period" value={text} autoComplete="off" placeholder="22 or 12/3"
               role="combobox" aria-expanded={open} aria-controls="periods" aria-autocomplete="list"
               aria-activedescendant={open && chosen !== null ? `period-${chosen}` : undefined}
               aria-invalid={error ? true : undefined} aria-describedby="period-error"
@@ -119,6 +117,7 @@ export function PeriodBox({ choices, start, onPick }: Props) {
         </div>
         <button className="btn go" type="submit">Continue <Icon name="arrow" /></button>
       </div>
+      {error && <p id="period-error" className="wrong" role="alert">{error}</p>}
       {choice && !error && (
         <p className="found"><strong>{choice.range}</strong>{choice.due && <span>Due {choice.due}</span>}</p>
       )}
