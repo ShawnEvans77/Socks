@@ -1,0 +1,96 @@
+"""The whole terminal app behind one start menu. This is what SocksCmd.exe runs.
+
+    py -m app.menu
+"""
+
+import os
+import sys
+import traceback
+
+from app import console
+from app import main as timesheet
+from crud import crud
+from src.constants import guide
+from src.constants.version import VERSION
+from src.utils import places
+from src.utils.database import SocksDatabase
+from src.utils.terminal import Color, color, prepare
+
+
+def _make_timesheet() -> bool:
+    # Read the database again, so one timesheet's missed days never reach the next
+    # and anything changed since is picked up.
+    guide.Tables.pay_table.forget()
+    guide.Tables.schedule_table.forget()
+    if not guide.Tables.schedule_table.value.db.list_employees():
+        console.blank()
+        console.warn("There are no employees yet. Choose 2, then 3 (New Employee), to add yourself.")
+        return False
+    return timesheet.main()
+
+
+def _open_timesheets() -> bool:
+    folder = places.timesheets()
+    folder.mkdir(parents=True, exist_ok=True)
+    console.blank()
+    console.info(f"Your timesheets are in {folder}")
+    if hasattr(os, "startfile"):
+        os.startfile(folder)
+    return False
+
+
+_CHOICES = {
+    "1": ("Make a timesheet", _make_timesheet),
+    "2": ("Employees, pay periods and days off", crud.main),
+    "3": ("Open my timesheets folder", _open_timesheets),
+}
+
+
+def _show() -> None:
+    console.blank()
+    console.rule("═")
+    print(f"  {color('SOCKS', Color.CYAN, Color.BOLD)}  {color(VERSION, Color.DIM)}")
+    console.rule("═")
+    for key, (label, _) in _CHOICES.items():
+        print(f"  {color(key, Color.CYAN, Color.BOLD)}  {label}")
+    print(f"  {color('q', Color.CYAN, Color.BOLD)}  Quit")
+    console.blank()
+
+
+def main() -> None:
+    SocksDatabase().ensure_schema()
+    timesheet.get_ready()
+    while True:
+        _show()
+        choice = input(color("  ▶ Type a number and press Enter: ", Color.CYAN)).strip().casefold()
+        if choice in ("q", "exit()"):
+            return
+        if choice not in _CHOICES:
+            console.blank()
+            console.warn("Type 1, 2, 3 or q.")
+            continue
+        _, run = _CHOICES[choice]
+        if run():  # exit() was typed
+            return
+
+
+def start() -> None:
+    prepare("Socks")
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        pass
+    except Exception:
+        # The window closes with the program, so keep it open to be read.
+        traceback.print_exc()
+        console.blank()
+        console.error("Socks ran into a problem and has to close.")
+        try:
+            input("  Press Enter to close this window. ")
+        except (KeyboardInterrupt, EOFError):
+            pass
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    start()

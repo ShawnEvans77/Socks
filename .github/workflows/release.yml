@@ -1,0 +1,72 @@
+# Builds SocksSetup.exe and Socks.zip.
+# To release: change VERSION in src/constants/version.py, commit, then
+#   git tag v1.2.3
+#   git push origin main v1.2.3
+# Running it by hand from the Actions tab builds and tests without releasing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: release/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Check that the tag is the app's version
+        if: github.ref_type == 'tag'
+        run: |
+          $version = python -c "from src.constants.version import VERSION; print(VERSION)"
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "The tag is ${{ github.ref_name }} but VERSION is $version" }
+
+      - name: Build the pages
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Test
+        run: |
+          pip install -r release/requirements.txt
+          python -m unittest
+
+      - name: Build the programs
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          python release/build.py
+
+      - name: Install it and use it
+        run: |
+          Start-Process release/out/SocksSetup.exe "/VERYSILENT /SUPPRESSMSGBOXES /LOG=install.log" -Wait
+          python release/smoke_test.py "$env:LOCALAPPDATA\Programs\Socks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Socks
+          path: release/out/
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" release/out/SocksSetup.exe release/out/Socks.zip --title "Socks ${{ github.ref_name }}" --notes-file release/notes.md

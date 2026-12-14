@@ -1,0 +1,94 @@
+"""Use the built programs like someone who just downloaded them.
+
+    py release/smoke_test.py <folder with Socks.exe and SocksCmd.exe>
+
+Adds an employee and makes a timesheet in the window's app, then makes the same
+one in SocksCmd.exe. Works in a temporary folder, never on the real data.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+URL = "http://127.0.0.1:47625"
+
+
+HOME = Path()
+
+
+def ask(path: str, body: dict | None = None):
+    request = urllib.request.Request(
+        URL + path, json.dumps(body).encode() if body else None, {"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as refused:
+        raise SystemExit(f"{path} was refused ({refused.code}): {refused.read().decode()}\n{_log(HOME)}") from None
+
+
+def test_window(program: Path, home: Path, env: dict) -> int:
+    started = time.perf_counter()
+    socks = subprocess.Popen([program], env=env)
+    try:
+        # The cache appears once the window itself is up, not only the server.
+        while not (home / "window" / "EBWebView").is_dir():
+            if socks.poll() is not None or time.perf_counter() - started > 60:
+                sys.exit(f"The window never opened. {_log(home)}")
+            time.sleep(0.05)
+        assert ask("/api/home")["employees"] == [], "a new copy has no employees"
+        print(f"Socks.exe answered {time.perf_counter() - started:.1f} seconds after it was opened")
+
+        week = [["09:00", "17:00", "", ""] if 1 <= day <= 3 else ["", "", "", ""] for day in range(7)]
+        ask("/api/employees/add", {
+            "first": "Test", "last": "Person", "emplid": "12345678", "budget": "54",
+            "payRate": "20", "schedule": week,
+        })
+        period = ask("/api/pay-periods")["rows"][0]["number"]
+        made = ask("/api/timesheet", {"employee": "Test Person", "period": period, "changes": "none"})
+        pdf = home / "timesheets" / made["file"]
+        assert made["total"] > 0 and pdf.read_bytes().startswith(b"%PDF")
+        print(f"Socks.exe made {made['file']}, {made['total']:g} hours")
+
+        # Opening it again hands over to the window that is already there.
+        assert subprocess.run([program], env=env, timeout=20).returncode == 0
+        assert socks.poll() is None
+        pdf.unlink()
+        return int(period)
+    finally:
+        socks.kill()
+
+
+def test_terminal(program: Path, home: Path, env: dict, period: int) -> None:
+    typed = ["1", "test", "person", "n", str(period), "n", "2", "7", "q", "q"]
+    result = subprocess.run(
+        [program], input="\n".join(typed) + "\n", env=env, timeout=60,
+        capture_output=True, encoding="utf-8",
+    )
+    pdf = home / "timesheets" / f"Person_Timesheet_{period}.pdf"
+    if result.returncode or not pdf.is_file():
+        sys.exit(f"SocksCmd.exe failed.\n{result.stdout}\n{result.stderr}")
+    print(f"SocksCmd.exe made {pdf.name}")
+
+
+def _log(home: Path) -> str:
+    log = home / "socks.log"
+    return log.read_text(encoding="utf-8") if log.is_file() else "There is no log."
+
+
+if __name__ == "__main__":
+    folder = Path(sys.argv[1]).resolve()
+    with tempfile.TemporaryDirectory(prefix="socks-smoke-", ignore_cleanup_errors=True) as temp:
+        HOME = home = Path(temp).resolve()
+        env = {**os.environ, "SOCKS_HOME": str(home)}
+        number = test_window(folder / "Socks.exe", home, env)
+        test_terminal(folder / "SocksCmd.exe", home, env, number)
+        if (home / "socks.log").is_file():
+            sys.exit(f"Something was logged:\n{_log(home)}")
+    print("Both programs work.")
