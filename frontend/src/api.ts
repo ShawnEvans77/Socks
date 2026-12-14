@@ -5,9 +5,13 @@ import type { Times } from './time'
 
 export interface Employee {
   name: string
+  first: string
+  last: string
   emplid: string
-  budget: string
   payRate: string
+  department: string
+  deptNumber: string
+  extension: string
   hours: number
   /** Sunday first. */
   schedule: Times[]
@@ -76,8 +80,7 @@ export interface Made {
 
 export interface Employees {
   employees: Employee[]
-  departmentPrefix: string
-  defaults: { budget: string; payRate: string }
+  defaults: Pick<Employee, 'payRate' | 'department' | 'deptNumber' | 'extension'>
 }
 
 export interface PeriodDates {

@@ -64,7 +64,7 @@ class StartMenuTests(TempFolder):
     def add_employee(self):
         schedule = [[] for _ in range(7)]
         schedule[1] = [("9:00AM", "5:00PM")]
-        SocksDatabase().create_employee("Test Person", schedule, "12345678", "54", "20")
+        SocksDatabase().create_employee("Test Person", schedule, "12345678", "20")
 
     def test_first_start_makes_the_database_and_says_what_to_do(self):
         text = self.run_menu("1", "q")

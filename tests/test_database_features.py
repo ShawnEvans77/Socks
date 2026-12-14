@@ -32,21 +32,54 @@ class DatabaseFeatureTests(unittest.TestCase):
 
         self.assertEqual(employee.name, "Shawn Evans")
         self.assertEqual(employee.emplid, "90000001")
-        self.assertEqual(employee.budget, 54)
+        self.assertEqual(employee.dept_number, "885-54")
         self.assertEqual(employee.schedule[4], (("12PM", "2PM"), ("2:15PM", "3:15PM")))
 
-    def test_employee_budget_is_persisted_and_validated(self):
-        self.db.create_employee("Shawn Evans", weekly_schedule(), "90000001", "72")
-        self.assertEqual(self.db.list_employees()[0].budget, 72)
-        self.assertEqual(self.db.set_employee_budget("shawn evans", 81), 81)
-        self.assertEqual(self.db.list_employees()[0].budget, 81)
+    def test_department_details_are_persisted_and_validated(self):
+        self.db.create_employee(
+            "Shawn Evans", weekly_schedule(), "90000001", "20", " Math  Department ", "700-12", "0042")
+        details = lambda: [(e.department, e.dept_number, e.extension) for e in self.db.list_employees()]
+        self.assertEqual(details(), [("Math Department", "700-12", "0042")])
+        self.db.set_employee_department("shawn evans", "Biology")
+        self.db.set_employee_dept_number("shawn evans", "81")
+        self.db.set_employee_extension("shawn evans", "718-951-5821")
+        self.assertEqual(details(), [("Biology", "81", "718-951-5821")])
 
-        for invalid in ("", "abc", "１２３", "54-1"):
-            with self.subTest(budget=invalid), self.assertRaises(ValidationError):
-                self.db.set_employee_budget("Shawn Evans", invalid)
+        for invalid in ("", "abc", "１２３", "54-", "-54", "5 4", "1" * 16):
+            with self.subTest(number=invalid):
+                with self.assertRaises(ValidationError):
+                    self.db.set_employee_dept_number("Shawn Evans", invalid)
+                with self.assertRaises(ValidationError):
+                    self.db.set_employee_extension("Shawn Evans", invalid)
+        for invalid in (" ", "x" * 41):
+            with self.subTest(name=invalid), self.assertRaises(ValidationError):
+                self.db.set_employee_department("Shawn Evans", invalid)
+        self.assertEqual(details(), [("Biology", "81", "718-951-5821")])
 
-    def test_legacy_employee_table_gets_default_budget(self):
-        legacy_path = str(Path(self.tmp.name) / "legacy_budget.db")
+    def test_budgets_from_version_1_1_become_department_numbers(self):
+        path = str(Path(self.tmp.name) / "version_1_1.db")
+        con = sqlite3.connect(path)
+        con.executescript("""
+            CREATE TABLE employees(
+                employee_id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                emplid TEXT UNIQUE, budget INTEGER NOT NULL DEFAULT 54,
+                pay_rate TEXT NOT NULL DEFAULT '19.12');
+            INSERT INTO employees VALUES(1, 'Shawn Evans', '90000001', 54, '19.12');
+            INSERT INTO employees VALUES(2, 'Ada Lovelace', NULL, 72, '25.00');
+        """)
+        con.close()
+        old = SocksDatabase(path)
+        for _ in range(2):  # Running the migration again changes nothing.
+            old.ensure_schema()
+            self.assertEqual(
+                [(e.name, e.emplid, e.pay_rate, e.department, e.dept_number, e.extension)
+                 for e in old.list_employees()],
+                [("Shawn Evans", "90000001", "19.12", "Learning Center", "885-54", "5821"),
+                 ("Ada Lovelace", None, "25.00", "Learning Center", "885-72", "5821")])
+            old.set_employee_dept_number("Ada Lovelace", "885-72")
+
+    def test_legacy_employee_table_gets_default_details(self):
+        legacy_path = str(Path(self.tmp.name) / "legacy_employees.db")
         con = sqlite3.connect(legacy_path)
         try:
             con.execute(
@@ -59,7 +92,7 @@ class DatabaseFeatureTests(unittest.TestCase):
 
         legacy_db = SocksDatabase(legacy_path)
         legacy_db.ensure_schema()
-        self.assertEqual(legacy_db.list_employees()[0].budget, 54)
+        self.assertEqual(legacy_db.list_employees()[0].dept_number, "885-54")
         # Existing employees keep the rate that used to be hard-coded.
         self.assertEqual(legacy_db.list_employees()[0].pay_rate, "19.12")
         legacy_db.ensure_schema()  # Running the migration again changes nothing.
@@ -94,7 +127,7 @@ class DatabaseFeatureTests(unittest.TestCase):
             self.db.create_pay_period("1", "06/01/2026", "06/20/2026", "06/30/2026")
 
     def test_employee_pay_rate_is_persisted_normalized_and_validated(self):
-        self.db.create_employee("Shawn Evans", weekly_schedule(), "90000001", 54, "$20.5")
+        self.db.create_employee("Shawn Evans", weekly_schedule(), "90000001", "$20.5")
         self.assertEqual(self.db.list_employees()[0].pay_rate, "20.50")
         self.assertEqual(self.db.set_employee_pay_rate("shawn evans", "21"), "21.00")
         self.assertEqual(self.db.list_employees()[0].pay_rate, "21.00")
@@ -154,7 +187,7 @@ class DatabaseFeatureTests(unittest.TestCase):
 
         self.assertTrue(table.has_name(" Shawn Evans "))
         self.assertEqual(table.get_emplid("shawn evans"), "90000001")
-        self.assertEqual(table.get_budget("shawn evans"), 54)
+        self.assertEqual(table.get_dept_number("shawn evans"), "885-54")
         self.assertEqual(
             table.get("shawn evans")[4],
             [("12PM", "2PM"), ("2:15PM", "3:15PM")],
@@ -213,7 +246,7 @@ class DatabaseFeatureTests(unittest.TestCase):
 
         employee = legacy_db.list_employees()[0]
         self.assertEqual(employee.emplid, "90000001")
-        self.assertEqual(employee.budget, 54)
+        self.assertEqual(employee.dept_number, "885-54")
         self.assertEqual(employee.schedule[4], (("12PM", "3:15PM"),))
         with legacy_db.connection() as con:
             self.assertIsNone(

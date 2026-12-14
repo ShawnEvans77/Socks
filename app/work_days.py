@@ -29,7 +29,7 @@ class WorkDaysFlow:
         if closed:
             console.info(f"Not counted, because the college is closed: {services.join_days(closed)}.")
 
-        if not console.yes_no("Any notable changes to account for this week?"):
+        if not console.yes_no("Did anything change this pay period?"):
             console.info("No schedule changes. Using the saved schedule.")
             return
 
@@ -87,7 +87,7 @@ class WorkDaysFlow:
 
         if not candidates:
             return
-        if not console.yes_no("Did you miss your split schedule?"):
+        if not console.yes_no("Did you miss one shift of a split day?"):
             console.info("No split shifts missed.")
             return
 
@@ -172,7 +172,7 @@ class WorkDaysFlow:
         console.success(f"Recorded extra work for {len(extra_days)} date(s).")
 
     def _collect_extra_day_intervals(self, date: str) -> tuple[tuple[str, str], ...]:
-        split = console.yes_no(f"Was {date} a split schedule?")
+        split = console.yes_no(f"Did you work two shifts on {date}?")
         while True:
             shifts = []
             for shift_number in range(1, 3 if split else 2):

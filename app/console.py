@@ -56,9 +56,9 @@ def prompt(label: str, hint: str = "") -> str:
 def yes_no(label: str) -> bool:
     while True:
         answer = prompt(label, hint="y / n").casefold()
-        if answer == "y":
+        if answer in ("y", "yes"):
             return True
-        if answer == "n":
+        if answer in ("n", "no"):
             return False
         warn("Please enter y or n.")
 

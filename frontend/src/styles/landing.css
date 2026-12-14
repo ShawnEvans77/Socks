@@ -14,9 +14,14 @@ main:has(.landing) {
 }
 
 .landing {
-  --rose: color-mix(in oklab, var(--maroon-ink) 45%, var(--page));
-  --far: color-mix(in oklab, var(--maroon-ink) 9%, var(--page));
-  --far-trim: color-mix(in oklab, var(--maroon-ink) 15%, var(--page));
+  /* Everything here is a sock, so in the dark it is as bright as one. */
+  --maroon: light-dark(#8a2447, #b52f5c);
+  --maroon-deep: light-dark(#5f1430, #6b1835);
+  --gold: light-dark(#f2b233, #f2b03a);
+  --gold-deep: light-dark(#c98609, #b0741a);
+  --rose: light-dark(color-mix(in oklab, var(--maroon-ink) 45%, var(--page)), var(--wool-wine));
+  --far: light-dark(color-mix(in oklab, var(--maroon-ink) 9%, var(--page)), #321725);
+  --far-trim: light-dark(color-mix(in oklab, var(--maroon-ink) 15%, var(--page)), #3d1e2d);
   --size: min(92cqw, 67cqh);
 
   display: flex;
@@ -42,7 +47,7 @@ main:has(.landing) {
 }
 
 .logo h1 {
-  color: var(--maroon-ink);
+  color: light-dark(var(--maroon-ink), #fff6f8);
   font-size: calc(var(--size) * 0.36);
   font-weight: 800;
   line-height: 1;
@@ -121,7 +126,7 @@ rect.gap {
 }
 
 .ring-days path {
-  stroke: color-mix(in oklab, var(--maroon-ink) 18%, var(--page));
+  stroke: light-dark(color-mix(in oklab, var(--maroon-ink) 18%, var(--page)), #573143);
   transition: stroke 600ms;
 }
 

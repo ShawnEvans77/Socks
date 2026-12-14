@@ -97,17 +97,17 @@
   gap: 14px 18px;
 }
 
-/* Adding someone: both names on one line, the rest on the next. */
-.fields.is-new {
+/* The person on the first two lines, their department on the third. */
+.fields.is-person {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
-.is-new .field {
+.is-person .field {
   grid-column: span 2;
 }
 
-.is-new .field:nth-child(-n + 2) {
+.is-person .field:nth-child(-n + 4) {
   grid-column: span 3;
 }
 

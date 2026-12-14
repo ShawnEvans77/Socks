@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { ApiError, fromIso, post, toIso, useData } from '../api'
 import { CloseButton, Icon, Loading, Trouble, useTalk } from '../ui'
-import { YearPicker } from './PayPeriods'
 
 const say = (date: Date, options: Intl.DateTimeFormatOptions) => date.toLocaleDateString('en-US', options)
 
@@ -11,7 +10,6 @@ export function DaysOffPage() {
   const [today] = useState(() => toIso(new Date()))
   const [month, setMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
   const [busy, setBusy] = useState('')
-  const [yearToDelete, setYearToDelete] = useState('')
   if (error) return <Trouble error={error} />
   if (!data) return <Loading />
 
@@ -22,7 +20,6 @@ export function DaysOffPage() {
   const days = Array.from({ length }, (_, n) => new Date(year, month.getMonth(), n + 1))
   const thisYear = data.dates.filter((date) => date.startsWith(`${year}-`))
   const years = [...new Set(data.dates.map((date) => date.slice(0, 4)))]
-  const chosenYear = years.includes(yearToDelete) ? yearToDelete : years[0] ?? ''
   const move = (step: number) => setMonth(new Date(year, month.getMonth() + step, 1))
 
   async function run(action: string, body: object) {
@@ -46,6 +43,11 @@ export function DaysOffPage() {
     const names = missing.map((iso) => say(fromIso(iso), { month: 'short', day: 'numeric', year: 'numeric' }))
     const title = `Restore ${names.length} ${names.length === 1 ? 'day' : 'days'} off?`
     if (await talk.confirm({ title, note: `${names.join('; ')}.`, action: 'Restore', safe: true })) run('restore', {})
+  }
+
+  async function deleteYear(which: string) {
+    const yes = await talk.confirm({ title: `Delete every day off in ${which}?`, note: "This can't be undone.", action: `Delete ${which}` })
+    if (yes) run('delete-year', { year: which })
   }
 
   return (
@@ -100,18 +102,15 @@ export function DaysOffPage() {
       </div>
 
       {(missing.length > 0 || years.length > 0) && (
-        <div className="card tools">
+        <div className="tools">
           {missing.length > 0 && <button type="button" className="btn" onClick={restore}>
             Restore {missing.length} missing {missing.length === 1 ? 'day' : 'days'} off
           </button>}
-          {years.length > 0 && <YearPicker
-            years={years} year={chosenYear} onYear={setYearToDelete}
-            onDelete={async () => {
-              if (await talk.confirm({ title: `Delete every day off in ${chosenYear}?`, note: "This can't be undone.", action: `Delete ${chosenYear}` })) {
-                run('delete-year', { year: chosenYear })
-              }
-            }}
-          />}
+          {years.map((each) => (
+            <button key={each} type="button" className="btn danger-quiet" onClick={() => deleteYear(each)}>
+              Delete all {each} days off
+            </button>
+          ))}
         </div>
       )}
     </div>

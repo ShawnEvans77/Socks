@@ -57,7 +57,8 @@ class PdfFeatureTests(unittest.TestCase):
         schedule = weekly_schedule()
         schedule[4] = [("12PM", "2PM"), ("2:15PM", "3:15PM")]
         pay_table = FakePayTable()
-        schedule_table = FakeScheduleTable(schedule=schedule, budget=72)
+        schedule_table = FakeScheduleTable(
+            schedule=schedule, department="Math Department", dept_number="700-72", extension="0042")
         output_path = Path(self.tmp.name) / "Evans_Timesheet_1.pdf"
 
         with use_guide_tables(pay_table, schedule_table), \
@@ -83,8 +84,9 @@ class PdfFeatureTests(unittest.TestCase):
         )
         text = reader.pages[0].extract_text() or ""
         for expected in (
-            "Learning Center",
-            "885-72",
+            "Math Department",
+            "700-72",
+            "0042",
             "Prepared by",
             "Shawn Evans",
             "90000001",
@@ -95,6 +97,8 @@ class PdfFeatureTests(unittest.TestCase):
         ):
             with self.subTest(text=expected):
                 self.assertIn(expected, text)
+        for old in ("Learning Center", "885", "5821"):
+            self.assertNotIn(old, text)
         self.assertEqual(reader.metadata.title, "Evans_Timesheet_1")
 
     def test_missed_split_interval_displays_remaining_interval_as_single_shift(self):

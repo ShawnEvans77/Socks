@@ -92,8 +92,14 @@ class ServiceTests(unittest.TestCase):
         self.assertIsNone(services.current_pay_period(Table, dt.date(2026, 11, 15)))
 
     def test_file_names_match_the_command_line_app(self):
-        self.assertEqual(services.timesheet_file_name("Shawn Evans", 19), "Evans_Timesheet_19.pdf")
-        self.assertEqual(services.timesheet_file_name("shawn o'neil", 2), "Oneil_Timesheet_2.pdf")
+        start = dt.date(2026, 11, 1)
+        for name, file in (
+            ("Shawn Evans", "Shawn_Evans_Timesheet_19_2026.pdf"),
+            ("shawn o'neil", "Shawn_Oneil_Timesheet_19_2026.pdf"),
+            ("../Mary  Ann McDonald", "Mary_Ann_McDonald_Timesheet_19_2026.pdf"),
+        ):
+            self.assertEqual(services.timesheet_file_name(name, 19, start), file)
+        self.assertEqual(services.old_timesheet_file_name("shawn o'neil", 2), "Oneil_Timesheet_2.pdf")
         self.assertEqual(services.split_name("Mary Ann Smith"), ("Mary Ann", "Smith"))
 
 
@@ -117,7 +123,6 @@ class WebAppTests(unittest.TestCase):
                 thu=[("12PM", "2PM"), ("2:15PM", "3:15PM")],
             ),
             "90000001",
-            54,
         )
 
         # Tests never read the real backup; each one builds its own when needed.
@@ -143,7 +148,7 @@ class WebAppTests(unittest.TestCase):
         }
         return self.post("/api/timesheet", body, status)
 
-    def pdf_text(self, name="Evans_Timesheet_1.pdf"):
+    def pdf_text(self, name="Shawn_Evans_Timesheet_1_2026.pdf"):
         return PdfReader(BytesIO((self.output / name).read_bytes())).pages[0].extract_text()
 
     def employee(self, name="shawn evans"):
@@ -197,8 +202,8 @@ class WebAppTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.post("/api/timesheets/delete", {"file": name}, 404)
         self.assertTrue(self.db_path.exists())
-        self.post("/api/timesheets/delete", {"file": "Evans_Timesheet_1.pdf"})
-        self.assertFalse((self.output / "Evans_Timesheet_1.pdf").exists())
+        self.post("/api/timesheets/delete", {"file": "Shawn_Evans_Timesheet_1_2026.pdf"})
+        self.assertFalse((self.output / "Shawn_Evans_Timesheet_1_2026.pdf").exists())
 
     def test_built_files_are_sent_with_the_right_type(self):
         # Windows can have .js registered as plain text, and then the page stays blank.
@@ -224,7 +229,7 @@ class WebAppTests(unittest.TestCase):
         start, due = today - dt.timedelta(days=3), today + dt.timedelta(days=12)
         self.db.create_pay_period(
             "2", *(day.strftime("%m/%d/%Y") for day in (start, due, due + dt.timedelta(days=10))))
-        self.db.create_employee("Ada Lovelace", weekly(tue=[("9AM", "11AM")]), None, 54)
+        self.db.create_employee("Ada Lovelace", weekly(tue=[("9AM", "11AM")]), None)
         home = self.get("/api/home")
         self.assertEqual((home["current"], home["period"]["number"]), (2, 2))
         self.assertEqual(home["period"]["daysLeft"], 12)
@@ -250,10 +255,17 @@ class WebAppTests(unittest.TestCase):
         today = dt.date.today()
         self.db.create_pay_period("2", *(
             (today + dt.timedelta(days=n)).strftime("%m/%d/%Y") for n in (-3, 12, 22)))
-        self.make(period="2")
-        self.assertEqual(self.get("/api/timesheets")["timesheets"][0]["owner"], "Shawn Evans")
-        self.db.create_employee("Dana Evans", weekly(), "90000009", 54)
-        self.assertEqual(self.get("/api/timesheets")["timesheets"][0]["owner"], "")
+        made = self.make(period="2")["file"]
+        (self.output / "Evans_Timesheet_2.pdf").write_bytes(b"%PDF")  # from version 1.1
+        owners = lambda: {s["file"]: s["owner"] for s in self.get("/api/timesheets")["timesheets"]}
+        self.assertEqual(owners(), {made: "Shawn Evans", "Evans_Timesheet_2.pdf": "Shawn Evans"})
+        self.db.create_employee("Dana Evans", weekly(), "90000009")
+        self.assertEqual(owners(), {made: "Shawn Evans", "Evans_Timesheet_2.pdf": ""})
+
+    def test_people_who_share_a_last_name_keep_their_own_timesheets(self):
+        self.db.create_employee("Dana Evans", weekly(mon=[("9AM", "11AM")]), "90000009")
+        self.assertNotEqual(self.make()["file"], self.make(employee="Dana Evans")["file"])
+        self.assertEqual(len(list(self.output.iterdir())), 2)
 
     def test_saved_timesheets_are_listed_by_pay_period(self):
         today = dt.date.today()
@@ -296,16 +308,18 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(
             [(c["number"], c["now"]) for c in choices["near"]], [(25, False), (26, True), (2, False)])
         self.assertEqual([c["number"] for c in choices["all"]], [3, 2, 26, 25, 1])
+        for choice in choices["all"]:
+            self.assertRegex(choice["range"], r", \d{4} to .+, \d{4}$")
 
     def test_normal_schedule_makes_pdf_with_expected_hours(self):
         # Week one loses Wednesday to the closed day: 3 + 3. Week two: 3 + 3 + 3.
         made = self.make()
         self.assertEqual((made["total"], made["weeks"], made["lines"]), (15, [6, 9], []))
-        self.assertEqual(made["file"], "Evans_Timesheet_1.pdf")
+        self.assertEqual(made["file"], "Shawn_Evans_Timesheet_1_2026.pdf")
         text = self.pdf_text()
         for expected in ("90000001", "885-54", "Shawn Evans", "15"):
             self.assertIn(expected, text)
-        with self.client.get("/timesheets/Evans_Timesheet_1.pdf?download=1") as response:
+        with self.client.get("/timesheets/Shawn_Evans_Timesheet_1_2026.pdf?download=1") as response:
             self.assertEqual(response.mimetype, "application/pdf")
             self.assertIn("attachment", response.headers["Content-Disposition"])
 
@@ -382,11 +396,11 @@ class WebAppTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
     def test_a_pdf_that_cannot_be_saved_says_so(self):
-        (self.output / "Evans_Timesheet_1.pdf").mkdir(parents=True)
+        (self.output / "Shawn_Evans_Timesheet_1_2026.pdf").mkdir(parents=True)
         self.assertIn("close it and try again", self.make(status=500)["error"])
 
     def test_missing_emplid_is_required_then_saved(self):
-        self.db.create_employee("Ada Lovelace", weekly(tue=[("9AM", "11AM")]), None, 54)
+        self.db.create_employee("Ada Lovelace", weekly(tue=[("9AM", "11AM")]), None)
         for bad in ("", "12ab", "90000001"):  # the last one is Shawn's
             with self.subTest(bad=bad):
                 self.assertTrue(
@@ -394,7 +408,7 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNone(self.employee("ada lovelace").emplid)
         self.make(employee="Ada Lovelace", emplid="90000002")
         self.assertEqual(self.employee("ada lovelace").emplid, "90000002")
-        self.assertIn("90000002", self.pdf_text("Lovelace_Timesheet_1.pdf"))
+        self.assertIn("90000002", self.pdf_text("Ada_Lovelace_Timesheet_1_2026.pdf"))
         # A saved EMPLID is never replaced from this page.
         self.make(emplid="123")
         self.assertEqual(self.employee().emplid, "90000001")
@@ -403,8 +417,8 @@ class WebAppTests(unittest.TestCase):
 
     def person(self, **changes):
         return {
-            "first": "Grace", "last": "Hopper", "emplid": "90000003", "budget": "72",
-            "payRate": "20", "schedule": [["", "", "", ""] for _ in range(7)], **changes,
+            "first": "Grace", "last": "Hopper", "emplid": "90000003", "payRate": "20",
+            "department": "Math", "deptNumber": "700-12", "extension": "0042", "schedule": [["", "", "", ""] for _ in range(7)], **changes,
         }
 
     def test_create_employee_with_split_schedule(self):
@@ -414,7 +428,11 @@ class WebAppTests(unittest.TestCase):
             self.post("/api/employees/add", self.person(schedule=rows))["message"],
             "Grace Hopper added.")
         grace = self.employee("grace hopper")
-        self.assertEqual((grace.emplid, grace.budget, grace.pay_rate), ("90000003", 72, "20.00"))
+        self.assertEqual((grace.emplid, grace.pay_rate), ("90000003", "20.00"))
+        self.assertEqual((grace.department, grace.dept_number, grace.extension), ("Math", "700-12", "0042"))
+        # The next person starts with the same department.
+        self.assertEqual(self.get("/api/employees")["defaults"], {
+            "payRate": "19.12", "department": "Math", "deptNumber": "700-12", "extension": "0042"})
         self.assertEqual([tuple(s) for s in grace.schedule[2]], [("9AM", "12PM"), ("1PM", "4PM")])
 
     def test_create_employee_rejects_bad_input(self):
@@ -423,7 +441,8 @@ class WebAppTests(unittest.TestCase):
             ({"first": "SHAWN", "last": "evans"}, "first"),
             ({"emplid": ""}, "emplid"), ({"emplid": "x1"}, "emplid"),
             ({"emplid": "90000001"}, "emplid"),
-            ({"budget": "abc"}, "budget"), ({"payRate": "free"}, "payRate"), ({"payRate": "0"}, "payRate"),
+            ({"department": " "}, "department"), ({"deptNumber": "abc"}, "deptNumber"),
+            ({"extension": ""}, "extension"), ({"payRate": "free"}, "payRate"), ({"payRate": "0"}, "payRate"),
         ):
             with self.subTest(change=change):
                 errors = self.post("/api/employees/add", self.person(**change), 422)["errors"]
@@ -439,21 +458,49 @@ class WebAppTests(unittest.TestCase):
     def test_edit_employee(self):
         rows = [services.shift_fields(day) for day in self.employee().schedule]
         rows[1], rows[5] = ["", "", "", ""], ["10 AM", "2 PM", "", ""]
-        body = {"name": "Shawn Evans", "emplid": "90000005", "budget": "60", "payRate": "25.5", "schedule": rows}
+        body = {"name": "Shawn Evans", "first": "Shawn", "last": "Evans", "emplid": "90000005",
+                "payRate": "25.5", "department": "Biology", "deptNumber": "700-60", "extension": "1234", "schedule": rows}
         self.post("/api/employees/edit", body)
         shawn = self.employee()
-        self.assertEqual((shawn.emplid, shawn.budget, shawn.pay_rate), ("90000005", 60, "25.50"))
+        self.assertEqual((shawn.emplid, shawn.pay_rate), ("90000005", "25.50"))
+        self.assertEqual((shawn.department, shawn.dept_number, shawn.extension), ("Biology", "700-60", "1234"))
         self.assertEqual((list(shawn.schedule[1]), [tuple(s) for s in shawn.schedule[5]]), ([], [("10AM", "2PM")]))
 
-        errors = self.post("/api/employees/edit", {**body, "emplid": "", "budget": "x"}, 422)["errors"]
-        self.assertEqual(sorted(errors), ["budget", "emplid"])
+        errors = self.post("/api/employees/edit", {**body, "emplid": "", "deptNumber": "x"}, 422)["errors"]
+        self.assertEqual(sorted(errors), ["deptNumber", "emplid"])
         self.post("/api/employees/edit", {**body, "name": "Nobody"}, 404)
         self.assertEqual(self.employee().emplid, "90000005")
 
     def test_someone_without_an_emplid_can_still_be_edited(self):
-        self.db.create_employee("Ada Lovelace", weekly(), None, 54)
-        self.post("/api/employees/edit", {**self.person(budget="61", emplid=""), "name": "Ada Lovelace"})
-        self.assertEqual(self.employee("ada lovelace").budget, 61)
+        self.db.create_employee("Ada Lovelace", weekly(), None)
+        self.post("/api/employees/edit", {
+            **self.person(deptNumber="885-61", emplid=""), "name": "Ada Lovelace", "first": "Ada", "last": "Lovelace"})
+        self.assertEqual(self.employee("ada lovelace").dept_number, "885-61")
+
+    def test_rename_employee(self):
+        self.db.create_employee("Ada Lovelace", weekly(mon=[("9AM", "11AM")]), "90000009")
+        rows = [services.shift_fields(day) for day in self.employee("ada lovelace").schedule]
+        body = self.person(name="Ada Lovelace", emplid="90000009", schedule=rows)
+        for names, field in (
+            ({"first": "shawn", "last": "EVANS"}, "first"), ({"first": ""}, "first"), ({"last": ""}, "last"),
+        ):
+            errors = self.post("/api/employees/edit", {**body, **names}, 422)["errors"]
+            self.assertEqual(list(errors), [field])
+        self.post("/api/employees/edit", {**body, "first": "ada", "last": "lovelace"})
+        self.assertEqual(self.employee("Ada Lovelace").name, "ada lovelace")
+        self.post("/api/employees/edit", {**body, "first": "Ada", "last": "King"})
+        self.assertIsNone(self.employee("Ada Lovelace"))
+        ada = self.employee("Ada King")
+        self.assertEqual((ada.emplid, list(ada.schedule[1])), ("90000009", [("9AM", "11AM")]))
+
+    def test_delete_employee(self):
+        self.make()
+        self.post("/api/employees/delete", {"name": "Nobody"}, 404)
+        self.post("/api/employees/delete", {"name": "Shawn Evans"})
+        self.assertEqual(self.db.list_employees(), [])
+        self.assertTrue((self.output / "Shawn_Evans_Timesheet_1_2026.pdf").exists())
+        with self.db.connection() as con:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM employee_schedule_segments").fetchone(), (0,))
 
     # ── Pay periods ──────────────────────────────────────────────────────────
 

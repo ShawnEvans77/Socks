@@ -38,7 +38,7 @@ class TerminalTestCase(unittest.TestCase):
         self.folder = Path(tmp.name)
         self.db = SocksDatabase(str(self.folder / "socks.db"))
         self.db.ensure_schema()
-        self.db.create_employee("Nadia de la Cruz", SCHEDULE, "90000001", 72, "20.50")
+        self.db.create_employee("Nadia de la Cruz", SCHEDULE, "90000001", "20.50", "Math", "700-12", "0042")
         self.db.create_pay_period("4", "04/05/2026", "04/20/2026", "04/30/2026")
         self.db.create_pay_period("5", "04/19/2026", "05/04/2026", "05/14/2026")
         self.db.create_invalid_date("04/08/2026")
@@ -79,7 +79,7 @@ class SameTimesheetTests(TerminalTestCase):
     def test_usual_hours(self):
         printed = self.type_in(app_main.main, "Nadia de  la", "cruz", "n", "4", "n")
         web = self.web_timesheet(changes="none")
-        self.assertEqual(web["file"], "Cruz_Timesheet_4.pdf")
+        self.assertEqual(web["file"], "Nadia_De_La_Cruz_Timesheet_4_2026.pdf")
         self.assert_same_pdf(web["file"])
         self.assertIn(f"{web['total']:g} hours  (week 1: 6, week 2: 9)", printed)
         self.assertIn("Not counted, because the college is closed: Wed, Apr 8.", printed)
@@ -183,6 +183,16 @@ class CrudMatchesWebTests(TerminalTestCase):
             {e.name: e.emplid for e in self.db.list_employees()},
             {"Nadia de la Cruz": "90000001", "Theo Marchetti": "90000003"})
 
+    def test_employees_can_be_renamed_and_deleted(self):
+        self.db.create_employee("Theo Marchetti", SCHEDULE, "90000002")
+        self.crud("rename_employee", "theo marchetti", "nadia de la", "cruz", "Theo", "Rossi")
+        names = lambda: [e.name for e in self.db.list_employees()]
+        self.assertEqual(names(), ["Nadia de la Cruz", "Theo Rossi"])
+        self.crud("delete_employee", "theo rossi", "n")
+        self.assertEqual(len(names()), 2)
+        self.crud("delete_employee", "theo rossi", "y")
+        self.assertEqual(names(), ["Nadia de la Cruz"])
+
     def test_enter_takes_the_filled_in_pay_period(self):
         self.crud("create_pay_period", "", "", "", "")
         saved = next(p for p in self.db.list_pay_periods() if p.pay_period == "6")
@@ -197,16 +207,17 @@ class CrudMatchesWebTests(TerminalTestCase):
 
     def test_new_employee_defaults_and_short_times(self):
         self.crud(
-            "create_employee", "Priya", "Raman", "90000004", "", "",
+            "create_employee", "Priya", "Raman", "90000004", "", "", "", "",
             "n", "y", "9", "5", "n", "n", "n", "n", "n", "n", "save")
         priya = next(e for e in self.db.list_employees() if e.name == "Priya Raman")
-        self.assertEqual((priya.budget, priya.pay_rate), (54, "19.12"))
+        self.assertEqual((priya.department, priya.dept_number, priya.extension, priya.pay_rate),
+            ("Math", "700-12", "0042", "19.12"))
         self.assertEqual(priya.schedule[1], (("9AM", "5PM"),))
 
     def test_saved_timesheets_can_be_listed_and_deleted(self):
         self.assertIn("No saved timesheets", self.crud("delete_timesheet"))
         self.out.mkdir()
-        file = self.out / "Cruz_Timesheet_4.pdf"
+        file = self.out / "Nadia_De_La_Cruz_Timesheet_4_2026.pdf"
         file.write_bytes(b"%PDF-")
         self.assertIn(file.name, self.crud("read_timesheets"))
         self.crud("delete_timesheet", "2", "1", "n")

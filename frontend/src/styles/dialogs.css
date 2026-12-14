@@ -6,7 +6,7 @@
   border-top: 57px solid transparent;
   border-image: none;
   border-radius: var(--round-l);
-  background: url(../knit.svg) center 0 / auto repeat-x border-box, linear-gradient(var(--card), var(--card)) padding-box;
+  background: linear-gradient(var(--shade), var(--shade)) 0 0 / 100% 57px no-repeat border-box, url(../knit.svg) center 0 / auto repeat-x border-box, linear-gradient(var(--card), var(--card)) padding-box;
   color: var(--ink);
   box-shadow: var(--float);
   animation: pop 320ms var(--spring);

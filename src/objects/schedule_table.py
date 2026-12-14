@@ -10,8 +10,10 @@ class ScheduleTable:
         self.db = database or SocksDatabase()
         self.schedule_dict = {}
         self.emplid_dict = {}
-        self.budget_dict = {}
         self.pay_rate_dict = {}
+        self.department_dict = {}
+        self.dept_number_dict = {}
+        self.extension_dict = {}
         self.missed_days_dict = {}
         self.missed_split_shifts_dict = {}
         self.extra_days_dict = {}
@@ -26,12 +28,24 @@ class ScheduleTable:
 
         self._cache_employee(employee)
 
+    def remove_employee(self, name: str) -> None:
+        """Forget a deleted or renamed employee."""
+
+        for saved in (
+            self.schedule_dict, self.emplid_dict, self.pay_rate_dict,
+            self.department_dict, self.dept_number_dict, self.extension_dict,
+            self.missed_days_dict, self.missed_split_shifts_dict, self.extra_days_dict,
+        ):
+            saved.pop(name.strip().lower(), None)
+
     def _cache_employee(self, employee) -> None:
         name = employee.name.lower()
         self.schedule_dict[name] = [list(day) for day in employee.schedule]
         self.emplid_dict[name] = employee.emplid
-        self.budget_dict[name] = employee.budget
         self.pay_rate_dict[name] = employee.pay_rate
+        self.department_dict[name] = employee.department
+        self.dept_number_dict[name] = employee.dept_number
+        self.extension_dict[name] = employee.extension
         self.missed_days_dict[name] = set()
         self.missed_split_shifts_dict[name] = {}
         self.extra_days_dict[name] = {}
@@ -59,18 +73,41 @@ class ScheduleTable:
         self.emplid_dict[normalized_name] = saved_emplid
         return saved_emplid
 
-    def get_budget(self, name: str) -> int:
-        """Return the employee's department budget suffix."""
+    def get_department(self, name: str) -> str:
+        """Return the employee's department, such as "Learning Center"."""
 
-        return self.budget_dict[name.strip().lower()]
+        return self.department_dict[name.strip().lower()]
 
-    def set_budget(self, name: str, budget: str | int) -> int:
-        """Save an employee's budget in the database and refresh the cache."""
+    def set_department(self, name: str, department: str) -> str:
+        """Save an employee's department in the database and refresh the cache."""
 
-        normalized_name = name.strip().lower()
-        saved_budget = self.db.set_employee_budget(name, budget)
-        self.budget_dict[normalized_name] = saved_budget
-        return saved_budget
+        saved = self.db.set_employee_department(name, department)
+        self.department_dict[name.strip().lower()] = saved
+        return saved
+
+    def get_dept_number(self, name: str) -> str:
+        """Return the employee's department number, such as "885-54"."""
+
+        return self.dept_number_dict[name.strip().lower()]
+
+    def set_dept_number(self, name: str, dept_number: str) -> str:
+        """Save an employee's department number in the database and refresh the cache."""
+
+        saved = self.db.set_employee_dept_number(name, dept_number)
+        self.dept_number_dict[name.strip().lower()] = saved
+        return saved
+
+    def get_extension(self, name: str) -> str:
+        """Return the phone extension of the employee's department, such as "5821"."""
+
+        return self.extension_dict[name.strip().lower()]
+
+    def set_extension(self, name: str, extension: str) -> str:
+        """Save the department's extension in the database and refresh the cache."""
+
+        saved = self.db.set_employee_extension(name, extension)
+        self.extension_dict[name.strip().lower()] = saved
+        return saved
 
     def get_pay_rate(self, name: str) -> str:
         """Return the employee's hourly pay rate, such as "19.12"."""

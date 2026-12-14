@@ -1,27 +1,25 @@
-# Progress: Socks as a standalone Windows app
+# Progress
 
-**Version 1.1.0 was released on December 14, 2026:** https://github.com/ShawnEvans77/Socks/releases/latest
+Socks is finished. The latest version is always at https://github.com/ShawnEvans77/Socks/releases/latest.
 
-- `SocksSetup.exe` installs Socks and Socks Command Line. `Socks.zip` is the same without an installer.
-- GitHub builds, tests, installs and tries the programs before publishing any version.
-- The test that had stopped the build is fixed. The timesheets were never wrong: newer versions of pypdf put spaces in different places when reading a PDF back.
+## Good to know
 
-Version 1.1.0 has the new design (landing page, timesheets list, less text). Version 1.0.0 came out the same day.
-
-## Decided
-
-The installed app and this folder keep separate databases. Real data goes in the installed app. This folder's copy is for working on the code.
+- The installed app and this folder keep separate databases. Real data goes in the installed app, and this folder's copy is for working on the code.
+- The pay periods that come with Socks end on April 17, 2027. To ship more, add them to `resources/database/starter.db` and release a new version.
+- People who already have Socks get new pay periods by pressing **Restore** on the pay periods page.
 
 ## To release a new version
 
-1. Change `VERSION` in `src/constants/version.py` and commit.
-2. Run these, with the new number:
+1. Change `VERSION` in `src/constants/version.py`, update `release/notes.md`, and commit.
+2. Run these with the new number:
    ```powershell
-   git tag v1.1.0
-   git push origin main v1.1.0
+   git tag v1.2.0
+   git push origin main v1.2.0
    ```
+
+GitHub then builds the programs, runs the tests, installs Socks, tries both programs and publishes the release.
 
 ## Not done
 
-- The programs are not signed, so Windows shows "Windows protected your PC". The release page tells people what to press.
-- Not tried: Windows 10, and a computer without WebView2.
+- The programs are not signed, so Windows shows "Windows protected your PC". The README and the release page tell people what to press.
+- Nobody has tried Windows 10, or a computer without WebView2.

@@ -1,6 +1,6 @@
 from ..objects import pay_table as pt, schedule_table as st
 from enum import Enum
-from .payroll import DEFAULT_BUDGET, FIRST_PAY_PERIOD, LAST_PAY_PERIOD
+from .payroll import FIRST_PAY_PERIOD, LAST_PAY_PERIOD
 
 class Indices(Enum):
     last_name_index, first_name_index = 6, 7
@@ -31,12 +31,6 @@ class Indices(Enum):
     week_one_hours_worked = (45, 46, 47, 48, 49, 50, 51)
     week_two_hours_worked = (79, 108, 109, 110, 111, 112, 113)
     hours_worked_indices = week_one_hours_worked + week_two_hours_worked
-
-class LearningCenter(Enum):
-    lc_dept_name = 'Learning Center'
-    lc_dept_prefix = '885'
-    default_budget = DEFAULT_BUDGET
-    lc_dept_ext = '5821'
 
 class PeriodLength(Enum):
     first_period = FIRST_PAY_PERIOD

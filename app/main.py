@@ -29,6 +29,8 @@ def _step_employee() -> tuple[str, str, str]:
 
         if not schedule_table.has_name(full_name):
             console.error(f"No employee named {first.title()} {last.title()} found.")
+            add = "Choose 2 in the start menu" if places.PACKAGED else "Run py -m crud.crud"
+            console.info(f"{add}, then 3 (New Employee), to add someone.")
             console.blank()
             continue
 
@@ -147,7 +149,9 @@ def _generate(first: str, last: str, pay_period: int) -> str:
     pdf, _ = services.generate_timesheet(
         places.template_pdf(), employee, pay_period, pay_table, schedule_table, changes
     )
-    file_name = services.timesheet_file_name(employee.name, pay_period)
+    file_name = services.timesheet_file_name(
+        employee.name, pay_period, pay_table.get_pay_dict()[int(pay_period)][0]
+    )
     folder = places.timesheets()
     folder.mkdir(parents=True, exist_ok=True)
     (folder / file_name).write_bytes(pdf)

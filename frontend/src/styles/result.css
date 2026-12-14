@@ -25,8 +25,8 @@
   overflow: hidden;
   padding: 79px 28px 24px;
   border-radius: var(--round-l);
-  background: url(../knit.svg) 0 0 repeat-x var(--maroon);
-  box-shadow: 0 7px 0 var(--maroon-deep);
+  background: linear-gradient(var(--shade), var(--shade)) 0 0 / 100% 57px no-repeat, url(../knit.svg) 0 0 repeat-x var(--cloth);
+  box-shadow: 0 7px 0 var(--cloth-deep);
   color: #fff;
 }
 
@@ -102,7 +102,15 @@
   rotate: 0deg;
 }
 
-/* The same on every theme, because it is a picture of paper. */
+/* Paper stays white, under a dimmer light in the dark. */
+.paper::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--paper-shade);
+  pointer-events: none;
+}
+
 .paper svg {
   display: block;
   width: 100%;
@@ -142,19 +150,19 @@
 }
 
 .confetti i:nth-child(4n + 1) {
-  --c: #f6bd45;
+  --c: var(--wool-gold);
 }
 
 .confetti i:nth-child(4n + 2) {
-  --c: #8a1f42;
+  --c: var(--wool-wine);
 }
 
 .confetti i:nth-child(4n + 3) {
-  --c: #e99ab0;
+  --c: var(--wool-rose);
 }
 
 .confetti i:nth-child(4n) {
-  --c: #2f6f62;
+  --c: var(--wool-pine);
 }
 
 .confetti i {

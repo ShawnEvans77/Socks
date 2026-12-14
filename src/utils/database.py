@@ -1,5 +1,7 @@
 from ..constants.payroll import (
-    DEFAULT_BUDGET,
+    DEFAULT_DEPARTMENT,
+    DEFAULT_DEPT_NUMBER,
+    DEFAULT_EXTENSION,
     DEFAULT_PAY_RATE,
     FIRST_PAY_PERIOD,
     LAST_PAY_PERIOD,
@@ -67,9 +69,11 @@ class PayPeriod:
 class Employee:
     name: str
     emplid: str | None
-    budget: int
     schedule: tuple[tuple[tuple[str, str], ...], ...]
     pay_rate: str = DEFAULT_PAY_RATE
+    department: str = DEFAULT_DEPARTMENT
+    dept_number: str = DEFAULT_DEPT_NUMBER
+    extension: str = DEFAULT_EXTENSION
 
 
 def default_database_path() -> str:
@@ -149,11 +153,30 @@ def parse_emplid(value: str) -> str:
     return value
 
 
-def parse_budget(value: str | int) -> int:
+def parse_department(value: str) -> str:
+    """A department's name, such as "Learning Center"."""
+
+    name = " ".join(str(value).split())
+    if not name:
+        raise ValidationError("Type the department.")
+    if len(name) > 40:
+        raise ValidationError("The department can't be longer than 40 characters.")
+    return name
+
+
+def _parse_digits_and_dashes(value: str, label: str, example: str) -> str:
     raw = str(value).strip()
-    if not raw or not raw.isascii() or not raw.isdigit():
-        raise ValidationError("Budget must contain digits only.")
-    return int(raw)
+    if not re.fullmatch(r"[0-9]+(-[0-9]+)*", raw) or len(raw) > 15:
+        raise ValidationError(f"{label} must be a number, such as {example}.")
+    return raw
+
+
+def parse_dept_number(value: str) -> str:
+    return _parse_digits_and_dashes(value, "Dept number", DEFAULT_DEPT_NUMBER)
+
+
+def parse_extension(value: str) -> str:
+    return _parse_digits_and_dashes(value, "Extension", DEFAULT_EXTENSION)
 
 
 def parse_pay_rate(value: str | int | float | Decimal) -> str:
@@ -324,25 +347,30 @@ class SocksDatabase:
                     employee_id INTEGER PRIMARY KEY,
                     name TEXT NOT NULL COLLATE NOCASE UNIQUE,
                     emplid TEXT UNIQUE,
-                    budget INTEGER NOT NULL DEFAULT {DEFAULT_BUDGET},
-                    pay_rate TEXT NOT NULL DEFAULT '{DEFAULT_PAY_RATE}'
+                    pay_rate TEXT NOT NULL DEFAULT '{DEFAULT_PAY_RATE}',
+                    department TEXT NOT NULL DEFAULT '{DEFAULT_DEPARTMENT}',
+                    dept_number TEXT NOT NULL DEFAULT '{DEFAULT_DEPT_NUMBER}',
+                    extension TEXT NOT NULL DEFAULT '{DEFAULT_EXTENSION}'
                 )
                 """
             )
             employee_columns = {
                 row[1] for row in cur.execute("PRAGMA table_info(employees)").fetchall()
             }
-            if "budget" not in employee_columns:
-                cur.execute(
-                    "ALTER TABLE employees "
-                    f"ADD COLUMN budget INTEGER NOT NULL DEFAULT {DEFAULT_BUDGET}"
-                )
-            if "pay_rate" not in employee_columns:
-                # Existing employees keep the rate that used to be hard-coded.
-                cur.execute(
-                    "ALTER TABLE employees "
-                    f"ADD COLUMN pay_rate TEXT NOT NULL DEFAULT '{DEFAULT_PAY_RATE}'"
-                )
+            # Existing employees keep what used to be the same for everyone.
+            for column, default in (
+                ("pay_rate", DEFAULT_PAY_RATE), ("department", DEFAULT_DEPARTMENT),
+                ("dept_number", DEFAULT_DEPT_NUMBER), ("extension", DEFAULT_EXTENSION),
+            ):
+                if column not in employee_columns:
+                    cur.execute(
+                        f"ALTER TABLE employees ADD COLUMN {column} TEXT NOT NULL DEFAULT '{default}'"
+                    )
+            if "budget" in employee_columns:
+                # Version 1.1 and earlier saved only the part after "885-". The column goes
+                # in the same transaction, so stopping halfway can't lose a number.
+                cur.execute("UPDATE employees SET dept_number = '885-' || budget")
+                cur.execute("ALTER TABLE employees DROP COLUMN budget")
             legacy_schedule_exists = cur.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_schedule'"
             ).fetchone()
@@ -466,7 +494,7 @@ class SocksDatabase:
     def list_employees(self) -> list[Employee]:
         with self.connection() as con:
             employees = con.execute(
-                "SELECT employee_id, name, emplid, budget, pay_rate "
+                "SELECT employee_id, name, emplid, pay_rate, department, dept_number, extension "
                 "FROM employees ORDER BY employee_id"
             ).fetchall()
             shifts = con.execute(
@@ -483,11 +511,10 @@ class SocksDatabase:
             Employee(
                 name,
                 emplid,
-                int(budget),
                 tuple(tuple(day) for day in schedules[employee_id]),
-                pay_rate,
+                *details,
             )
-            for employee_id, name, emplid, budget, pay_rate in employees
+            for employee_id, name, emplid, *details in employees
         ]
 
     def create_employee(
@@ -495,8 +522,10 @@ class SocksDatabase:
         name: str,
         schedule,
         emplid: str | None = None,
-        budget: str | int = DEFAULT_BUDGET,
         pay_rate: str = DEFAULT_PAY_RATE,
+        department: str = DEFAULT_DEPARTMENT,
+        dept_number: str = DEFAULT_DEPT_NUMBER,
+        extension: str = DEFAULT_EXTENSION,
     ) -> Employee:
         name = name.strip()
         if not name:
@@ -509,14 +538,17 @@ class SocksDatabase:
         )
 
         normalized_emplid = parse_emplid(emplid) if emplid is not None else None
-        normalized_budget = parse_budget(budget)
-        normalized_rate = parse_pay_rate(pay_rate)
+        details = (
+            parse_pay_rate(pay_rate), parse_department(department),
+            parse_dept_number(dept_number), parse_extension(extension),
+        )
         with self.connection() as con:
             cur = con.cursor()
             try:
                 cur.execute(
-                    "INSERT INTO employees(name, emplid, budget, pay_rate) VALUES(?,?,?,?)",
-                    (name, normalized_emplid, normalized_budget, normalized_rate),
+                    "INSERT INTO employees(name, emplid, pay_rate, department, dept_number, extension) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (name, normalized_emplid, *details),
                 )
             except sqlite3.IntegrityError as exc:
                 raise DuplicateError("Employee name or EMPLID already exists.") from exc
@@ -534,12 +566,10 @@ class SocksDatabase:
                 ],
             )
 
-        return Employee(
-            name, normalized_emplid, normalized_budget, normalized_schedule, normalized_rate
-        )
+        return Employee(name, normalized_emplid, normalized_schedule, *details)
 
-    def set_employee_schedule(self, name: str, weekday: int, segments) -> None:
-        """Replace one Sunday-first weekday schedule with up to two intervals."""
+    def set_employee_schedule(self, name: str, weekday: int, segments) -> tuple[tuple[str, str], ...]:
+        """Replace one Sunday-first weekday schedule with up to two intervals, earliest first."""
         if not isinstance(weekday, int) or not 0 <= weekday <= 6:
             raise ValidationError("Weekday must be an integer from 0 (Sunday) to 6 (Saturday).")
         normalized = normalize_weekday_segments(weekday, segments)
@@ -564,6 +594,7 @@ class SocksDatabase:
                     for index, (start, end) in enumerate(normalized)
                 ],
             )
+        return normalized
 
     def set_employee_emplid(self, name: str, emplid: str) -> str:
         name = name.strip()
@@ -581,27 +612,41 @@ class SocksDatabase:
 
         return emplid
 
-    def set_employee_budget(self, name: str, budget: str | int) -> int:
-        normalized_budget = parse_budget(budget)
+    def _set_employee_detail(self, name: str, column: str, value: str) -> str:
         with self.connection() as con:
             result = con.execute(
-                "UPDATE employees SET budget=? WHERE name=? COLLATE NOCASE",
-                (normalized_budget, name.strip()),
+                f"UPDATE employees SET {column}=? WHERE name=? COLLATE NOCASE", (value, name.strip()),
             )
             if result.rowcount == 0:
                 raise NotFoundError(f"Employee {name!r} does not exist.")
-        return normalized_budget
+        return value
 
     def set_employee_pay_rate(self, name: str, pay_rate: str) -> str:
-        normalized_rate = parse_pay_rate(pay_rate)
+        return self._set_employee_detail(name, "pay_rate", parse_pay_rate(pay_rate))
+
+    def set_employee_department(self, name: str, department: str) -> str:
+        return self._set_employee_detail(name, "department", parse_department(department))
+
+    def set_employee_dept_number(self, name: str, dept_number: str) -> str:
+        return self._set_employee_detail(name, "dept_number", parse_dept_number(dept_number))
+
+    def set_employee_extension(self, name: str, extension: str) -> str:
+        return self._set_employee_detail(name, "extension", parse_extension(extension))
+
+    def rename_employee(self, name: str, new_name: str) -> str:
+        new_name = " ".join(new_name.split())
+        if not new_name:
+            raise ValidationError("Employee name cannot be empty.")
         with self.connection() as con:
-            result = con.execute(
-                "UPDATE employees SET pay_rate=? WHERE name=? COLLATE NOCASE",
-                (normalized_rate, name.strip()),
-            )
+            try:
+                result = con.execute(
+                    "UPDATE employees SET name=? WHERE name=? COLLATE NOCASE", (new_name, name.strip())
+                )
+            except sqlite3.IntegrityError as exc:
+                raise DuplicateError(f"{new_name} already exists.") from exc
             if result.rowcount == 0:
                 raise NotFoundError(f"Employee {name!r} does not exist.")
-        return normalized_rate
+        return new_name
 
     def delete_employee(self, name: str) -> None:
         name = name.strip()

@@ -61,21 +61,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 32px;
-}
-
-.year-picker {
-  display: flex;
-  gap: 10px;
-}
-
-select {
-  min-height: 54px;
-  padding: 0 18px;
-  border: 2px solid var(--edge);
-  border-radius: var(--round);
-  background: var(--card);
-  font-weight: 600;
+  gap: 12px;
+  margin-top: 20px;
 }
 
 .days-off {

@@ -99,7 +99,7 @@
   border: 2px solid var(--line);
   border-radius: var(--round);
   background: var(--card);
-  box-shadow: 0 4px 0 var(--line);
+  box-shadow: 0 4px 0 var(--ledge);
   font-weight: 650;
   text-decoration: none;
   transition: translate 120ms, box-shadow 120ms, background-color 160ms;
@@ -111,7 +111,7 @@
 
 .btn:active {
   translate: 0 4px;
-  box-shadow: 0 0 0 var(--line);
+  box-shadow: 0 0 0 var(--ledge);
 }
 
 .btn.small {
@@ -136,8 +136,8 @@
 
 .btn.danger {
   border-color: transparent;
-  background: var(--error);
-  color: var(--card);
+  background: light-dark(var(--error), #a33f30);
+  color: light-dark(var(--card), #fdeae5);
   box-shadow: none;
 }
 
@@ -209,12 +209,6 @@
 
 .row + .row {
   border-top: 1px solid var(--line);
-}
-
-.row-actions {
-  display: flex;
-  gap: 20px;
-  margin-left: auto;
 }
 
 .loading {

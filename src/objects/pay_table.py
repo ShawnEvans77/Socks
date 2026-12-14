@@ -64,9 +64,6 @@ class PayTable:
     def pay_date_string(self, pay_period: int) -> str:
         return self.payment_dict[int(pay_period)][1]
 
-    def date_offset_string(self, pay_period: int, offset: int) -> str:
-        return self.date_str(self.date_offset(pay_period, offset))
-
     def has_pay_period(self, pay_period: str | int) -> bool:
         try:
             return int(pay_period) in self.pay_dict

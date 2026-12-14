@@ -13,7 +13,9 @@ from .database import (
     SocksDatabase,
     ValidationError,
     parse_date,
-    parse_budget,
+    parse_department,
+    parse_dept_number,
+    parse_extension,
     parse_pay_rate,
     parse_emplid,
     parse_pay_period,
@@ -105,29 +107,14 @@ class Wrapper:
         self._header("Employee Creation", "CREATE")
         try:
             employees = self.db.list_employees()
-            while True:
-                first = Wrapper._prompt("First name")
-                if first.lower() == "b":
-                    raise GoBack
-                last = Wrapper._prompt("Last name")
-                if last.lower() == "b":
-                    raise GoBack
-                if not first.strip() or not last.strip():
-                    self._warn("Enter both a first and last name.")
-                    continue
-
-                name = " ".join(f"{first.strip()} {last.strip()}".split())
-                if self._find_employee(employees, name):
-                    self._warn(f"An employee named {name} already exists.")
-                    continue
-                break
-
+            name = self._fetch_name(employees)
             emplid = self._fetch_emplid("EMPLID", employees)
 
-            budget = Wrapper.fetch_budget(
-                "Department budget", str(guide.LearningCenter.default_budget.value)
-            )
             pay_rate = Wrapper.fetch_pay_rate("Hourly pay rate", DEFAULT_PAY_RATE)
+            usual = services.department_defaults(employees)
+            department = Wrapper._fetch_parsed("Department", parse_department, usual["department"])
+            dept_number = Wrapper._fetch_parsed("Dept number", parse_dept_number, usual["dept_number"])
+            extension = Wrapper._fetch_parsed("Extension", parse_extension, usual["extension"])
 
             print("\n    Build the weekly schedule, Sunday through Saturday.")
             schedule = []
@@ -157,12 +144,14 @@ class Wrapper:
                 print(f"\n    Revising {weekday}.")
                 schedule[weekday_index] = Wrapper._prompt_day_schedule(weekday)
 
-            employee = self.db.create_employee(name, schedule, emplid, budget, pay_rate)
+            employee = self.db.create_employee(
+                name, schedule, emplid, pay_rate, department, dept_number, extension
+            )
             cache = guide.Tables.schedule_table.value
             cache.add_employee(employee)
             self._success(
                 f"Employee {employee.name} added with EMPLID {employee.emplid}, "
-                f"budget {employee.budget} and pay rate ${employee.pay_rate}/hr."
+                f"{employee.department} {employee.dept_number} and pay rate ${employee.pay_rate}/hr."
             )
 
         except GoBack:
@@ -171,6 +160,24 @@ class Wrapper:
             self._error(str(exc))
         finally:
             self._footer()
+
+    def _fetch_name(self, others) -> str:
+        while True:
+            first = Wrapper._prompt("First name")
+            if first.lower() == "b":
+                raise GoBack
+            last = Wrapper._prompt("Last name")
+            if last.lower() == "b":
+                raise GoBack
+            if not first.strip() or not last.strip():
+                self._warn("Enter both a first and last name.")
+                continue
+
+            name = " ".join(f"{first.strip()} {last.strip()}".split())
+            if self._find_employee(others, name):
+                self._warn(f"An employee named {name} already exists.")
+                continue
+            return name
 
     def _fetch_emplid(self, prompt: str, others) -> str:
         while True:
@@ -276,9 +283,11 @@ class Wrapper:
         id_width = max(
             len("EMPLID"), *(len(employee.emplid or "NOT SET") for employee in employees)
         )
-        budget_width = max(len("Budget"), *(len(str(employee.budget)) for employee in employees))
+        dept_width = max(len("Department"), *(len(employee.department) for employee in employees))
+        number_width = max(len("Dept #"), *(len(employee.dept_number) for employee in employees))
+        ext_width = max(len("Ext"), *(len(employee.extension) for employee in employees))
         rate_width = max(len("Rate"), *(len(f"${employee.pay_rate}") for employee in employees))
-        widths = (name_width, id_width, budget_width, rate_width)
+        widths = (name_width, id_width, dept_width, number_width, ext_width, rate_width)
 
         def line(left: str, join: str, right: str) -> str:
             return f"  {left}" + join.join("─" * (width + 2) for width in widths) + right
@@ -293,7 +302,9 @@ class Wrapper:
         print(
             f"  │ {pad(c('Employee', Color.BOLD), name_width)} │ "
             f"{pad(c('EMPLID', Color.BOLD), id_width)} │ "
-            f"{pad(c('Budget', Color.BOLD), budget_width)} │ "
+            f"{pad(c('Department', Color.BOLD), dept_width)} │ "
+            f"{pad(c('Dept #', Color.BOLD), number_width)} │ "
+            f"{pad(c('Ext', Color.BOLD), ext_width)} │ "
             f"{pad(c('Rate', Color.BOLD), rate_width)} │"
         )
         print(c(middle, Color.DIM))
@@ -301,7 +312,9 @@ class Wrapper:
             emplid = employee.emplid or "NOT SET"
             print(
                 f"  │ {pad(employee.name, name_width)} │ {pad(emplid, id_width)} │ "
-                f"{pad(str(employee.budget), budget_width)} │ "
+                f"{pad(employee.department, dept_width)} │ "
+                f"{pad(employee.dept_number, number_width)} │ "
+                f"{pad(employee.extension, ext_width)} │ "
                 f"{pad(f'${employee.pay_rate}', rate_width)} │"
             )
         print(c(footer, Color.DIM))
@@ -317,10 +330,11 @@ class Wrapper:
         print(c("  Employee Schedules", Color.BOLD + Color.CYAN))
         for employee in employees:
             emplid = employee.emplid or "NOT SET"
-            print(
-                f"\n  {c(employee.name, Color.BOLD)}  "
-                f"{c(f'EMPLID: {emplid} | Budget: {employee.budget} | Rate: ${employee.pay_rate}/hr', Color.DIM)}"
+            details = (
+                f"EMPLID: {emplid} | {employee.department} {employee.dept_number}, "
+                f"ext. {employee.extension} | Rate: ${employee.pay_rate}/hr"
             )
+            print(f"\n  {c(employee.name, Color.BOLD)}  {c(details, Color.DIM)}")
             for weekday, segments in zip(WEEKDAYS, employee.schedule):
                 shift = ", then ".join(
                     f"{start} - {end}" for start, end in segments
@@ -394,7 +408,7 @@ class Wrapper:
             print(f"    Current recurring {weekday_name} schedule: {current_text}")
             print(f"    This change applies to every {weekday_name} for this employee.")
 
-            split = Wrapper._yes_no("Is this a split schedule?")
+            split = Wrapper._yes_no(f"Two shifts on {weekday_name}?")
             while True:
                 shift = Wrapper.fetch_shift("First", allow_off=True)
                 segments = [] if shift is None else [shift]
@@ -402,7 +416,7 @@ class Wrapper:
                     segments.append(Wrapper.fetch_shift("Second"))
 
                 try:
-                    self.db.set_employee_schedule(employee.name, weekday, segments)
+                    segments = self.db.set_employee_schedule(employee.name, weekday, segments)
                     break
                 except ValidationError as exc:
                     self._warn(str(exc))
@@ -475,8 +489,17 @@ class Wrapper:
         finally:
             self._footer()
 
-    def update_employee_budget(self):
-        self._header("Employee Budget Update", "UPDATE")
+    def update_employee_department(self):
+        self._update_department_detail("department", "department", parse_department)
+
+    def update_employee_dept_number(self):
+        self._update_department_detail("dept number", "dept_number", parse_dept_number)
+
+    def update_employee_extension(self):
+        self._update_department_detail("extension", "extension", parse_extension)
+
+    def _update_department_detail(self, label: str, detail: str, parse):
+        self._header(f"Employee {label.title()} Update", "UPDATE")
         try:
             employees = self.db.list_employees()
             if not employees:
@@ -484,16 +507,35 @@ class Wrapper:
                 return
 
             employee = self._select_employee(employees)
-            budget = Wrapper.fetch_budget("New department budget")
+            value = Wrapper._fetch_parsed(f"New {label}", parse, getattr(employee, detail))
             cache = guide.Tables.schedule_table.value
             if cache.has_name(employee.name):
-                budget = cache.set_budget(employee.name, budget)
+                value = getattr(cache, f"set_{detail}")(employee.name, value)
             else:
-                budget = self.db.set_employee_budget(employee.name, budget)
-            self._success(
-                f"{employee.name}'s department number is now "
-                f"{guide.LearningCenter.lc_dept_prefix.value}-{budget}."
-            )
+                value = getattr(self.db, f"set_employee_{detail}")(employee.name, value)
+            self._success(f"{employee.name}'s {label} is now {value}.")
+        except GoBack:
+            self._cancelled()
+        except DatabaseError as exc:
+            self._error(str(exc))
+        finally:
+            self._footer()
+
+    def rename_employee(self):
+        self._header("Employee Rename", "UPDATE")
+        try:
+            employees = self.db.list_employees()
+            if not employees:
+                self._error("No employee records are available.")
+                return
+
+            employee = self._select_employee(employees)
+            name = self._fetch_name([other for other in employees if other is not employee])
+            name = self.db.rename_employee(employee.name, name)
+            cache = guide.Tables.schedule_table.value
+            cache.remove_employee(employee.name)
+            cache.add_employee(self._find_employee(self.db.list_employees(), name))
+            self._success(f"{employee.name} is now {name}.")
         except GoBack:
             self._cancelled()
         except DatabaseError as exc:
@@ -579,6 +621,28 @@ class Wrapper:
             else:
                 self._cancelled()
 
+        except GoBack:
+            self._cancelled()
+        except DatabaseError as exc:
+            self._error(str(exc))
+        finally:
+            self._footer()
+
+    def delete_employee(self):
+        self._header("Employee Deletion", "DELETE")
+        try:
+            employees = self.db.list_employees()
+            if not employees:
+                self._error("No employee records are available.")
+                return
+
+            employee = self._select_employee(employees)
+            if Wrapper._confirm(f"Permanently delete {c(employee.name, Color.YELLOW)}?"):
+                self.db.delete_employee(employee.name)
+                guide.Tables.schedule_table.value.remove_employee(employee.name)
+                self._success(f"{employee.name} deleted.")
+            else:
+                self._cancelled()
         except GoBack:
             self._cancelled()
         except DatabaseError as exc:
@@ -751,19 +815,14 @@ class Wrapper:
                 Wrapper._warn(str(exc))
 
     @staticmethod
-    def fetch_budget(prompt: str, default: str = "") -> int:
-        """Prompt for a numeric department budget."""
+    def _fetch_parsed(prompt: str, parse, default: str = "") -> str:
+        """Ask until ``parse`` accepts the answer."""
         while True:
-            raw = Wrapper._prompt(
-                prompt,
-                hint=f"Digits only; final department number is "
-                f"{guide.LearningCenter.lc_dept_prefix.value}-<budget>",
-                default=default,
-            )
+            raw = Wrapper._prompt(prompt, default=default)
             if raw.lower() == "b":
                 raise GoBack
             try:
-                return parse_budget(raw)
+                return parse(raw)
             except ValidationError as exc:
                 Wrapper._warn(str(exc))
 
@@ -813,7 +872,7 @@ class Wrapper:
     def _prompt(label: str, hint: str = "", default: str = "") -> str:
         """Render a styled input prompt. Enter alone gives the default, if there is one."""
         if default:
-            hint += f"; Enter for {default}"
+            hint = "; ".join(part for part in (hint, f"Enter for {default}") if part)
         if hint:
             print(c(f"  ({hint})", Color.DIM))
         raw = input(c(f"  ▶ {label}: ", Color.CYAN)).strip()

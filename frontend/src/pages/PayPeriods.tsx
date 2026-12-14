@@ -8,12 +8,10 @@ export function PayPeriodsPage() {
   const { data, error, reload } = useData<PayPeriods>('/api/pay-periods')
   const { say, confirm } = useTalk()
   const [editing, setEditing] = useState<Editing | null>(null)
-  const [year, setYear] = useState('')
   if (error) return <Trouble error={error} />
   if (!data) return <Loading />
 
   const { rows, years, missing, next } = data
-  const chosenYear = years.includes(year) ? year : years[0] ?? ''
 
   async function run(action: string, body: object) {
     try {
@@ -24,13 +22,13 @@ export function PayPeriodsPage() {
     reload()
   }
 
-  async function deleteYear() {
+  async function deleteYear(year: string) {
     const yes = await confirm({
-      title: `Delete every pay period in ${chosenYear}?`,
+      title: `Delete every pay period in ${year}?`,
       note: "Only pay periods that start and end in that year. This can't be undone.",
-      action: `Delete ${chosenYear}`,
+      action: `Delete ${year}`,
     })
-    if (yes) run('delete-year', { year: chosenYear, confirm: true })
+    if (yes) run('delete-year', { year, confirm: true })
   }
 
   const list = (
@@ -78,13 +76,17 @@ export function PayPeriodsPage() {
       </section>
 
       {(missing > 0 || years.length > 0) && (
-        <div className="card tools">
+        <div className="tools">
           {missing > 0 && (
             <button type="button" className="btn" onClick={() => run('restore', {})}>
               Restore {missing} missing pay {missing === 1 ? 'period' : 'periods'}
             </button>
           )}
-          {years.length > 0 && <YearPicker years={years} year={chosenYear} onYear={setYear} onDelete={deleteYear} />}
+          {years.map((year) => (
+            <button key={year} type="button" className="btn danger-quiet" onClick={() => deleteYear(year)}>
+              Delete all {year} pay periods
+            </button>
+          ))}
         </div>
       )}
 
@@ -102,24 +104,6 @@ export function PayPeriodsPage() {
         />
       )}
     </div>
-  )
-}
-
-interface YearPickerProps {
-  years: string[]
-  year: string
-  onYear: (year: string) => void
-  onDelete: () => void
-}
-
-export function YearPicker({ years, year, onYear, onDelete }: YearPickerProps) {
-  return (
-    <p className="year-picker">
-      <select aria-label="Year to delete" value={year} onChange={(event) => onYear(event.target.value)}>
-        {years.map((each) => <option key={each}>{each}</option>)}
-      </select>
-      <button type="button" className="btn danger-quiet" onClick={onDelete}>Delete year</button>
-    </p>
   )
 }
 

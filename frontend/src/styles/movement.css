@@ -7,6 +7,29 @@
   animation: pop 420ms var(--spring);
 }
 
+/* Changing the theme turns the page inside out, from the top down. */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root) {
+  animation: none;
+}
+
+::view-transition-new(root) {
+  animation: turn-out 650ms cubic-bezier(0.65, 0, 0.2, 1);
+}
+
+@keyframes turn-out {
+  from {
+    clip-path: inset(0 0 100%);
+  }
+
+  to {
+    clip-path: inset(0);
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;

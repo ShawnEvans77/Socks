@@ -18,16 +18,19 @@ export function EmployeePage() {
   return <Form employee={employee} {...data} />
 }
 
-type Key = 'first' | 'last' | 'emplid' | 'payRate' | 'budget'
+type Key = 'first' | 'last' | 'emplid' | 'payRate' | 'department' | 'deptNumber' | 'extension'
 
-function Form({ employee, departmentPrefix, defaults }: Employees & { employee?: Employee }) {
+function Form({ employee, defaults }: Employees & { employee?: Employee }) {
   const navigate = useNavigate()
-  const { say } = useTalk()
+  const { say, confirm } = useTalk()
   const [values, setValues] = useState<Record<Key, string>>({
-    first: '', last: '',
+    first: employee?.first ?? '',
+    last: employee?.last ?? '',
     emplid: employee?.emplid ?? '',
     payRate: employee?.payRate ?? defaults.payRate,
-    budget: employee?.budget ?? defaults.budget,
+    department: employee?.department ?? defaults.department,
+    deptNumber: employee?.deptNumber ?? defaults.deptNumber,
+    extension: employee?.extension ?? defaults.extension,
   })
   const [days, setDays] = useState(() =>
     (employee?.schedule ?? WEEKDAYS.map(() => NO_TIMES)).map((times) => ({ times, picked: times.some(Boolean) })))
@@ -65,8 +68,8 @@ function Form({ employee, departmentPrefix, defaults }: Employees & { employee?:
   async function save() {
     setSent(true)
     const missing: Record<string, string> = {}
-    if (!employee && !values.first.trim()) missing.first = 'Type a first name.'
-    if (!employee && !values.last.trim()) missing.last = 'Type a last name.'
+    if ((!employee || employee.first) && !values.first.trim()) missing.first = 'Type a first name.'
+    if (!values.last.trim()) missing.last = 'Type a last name.'
     if ((!employee || employee.emplid) && !values.emplid.trim()) missing.emplid = 'Type the EMPLID.'
     if (Object.keys(missing).length || ready.length < picked.length) {
       setErrors({ errors: missing })
@@ -90,7 +93,17 @@ function Form({ employee, departmentPrefix, defaults }: Employees & { employee?:
     }
   }
 
-  const name = employee?.name ?? `${values.first} ${values.last}`.trim()
+  async function remove() {
+    if (!await confirm({ title: `Delete ${employee!.name}?`, note: "This can't be undone. Saved timesheets stay." })) return
+    try {
+      say((await post('/api/employees/delete', { name: employee!.name })).message)
+      navigate('/employees')
+    } catch (problem) {
+      say((problem as ApiError).message, true)
+    }
+  }
+
+  const name = `${values.first} ${values.last}`.trim()
   return (
     <form className="page employee" noValidate onSubmit={(event) => { event.preventDefault(); save() }}>
       <title>{`${employee?.name ?? 'Add employee'} - Socks`}</title>
@@ -99,11 +112,14 @@ function Form({ employee, departmentPrefix, defaults }: Employees & { employee?:
         <h1 className="title">{name || 'Who is it?'}</h1>
       </header>
 
-      <section className={`card fields${employee ? '' : ' is-new'}`} aria-label="Details">
-        {!employee && <>{field('first', 'First name', { autoFocus: true })}{field('last', 'Last name')}</>}
+      <section className="card fields is-person" aria-label="Details">
+        {field('first', 'First name', { autoFocus: !employee })}
+        {field('last', 'Last name')}
         {field('emplid', 'EMPLID', { numeric: true })}
         {field('payRate', 'Hourly pay', { prefix: '$', numeric: true })}
-        {field('budget', 'Department', { prefix: `${departmentPrefix}-`, numeric: true })}
+        {field('department', 'Department')}
+        {field('deptNumber', 'Dept number')}
+        {field('extension', 'Extension', { numeric: true })}
       </section>
 
       <section className="card" aria-labelledby="days">
@@ -134,6 +150,12 @@ function Form({ employee, departmentPrefix, defaults }: Employees & { employee?:
           ))}
         </div>
       </section>
+
+      {employee && (
+        <div className="tools">
+          <button type="button" className="btn danger-quiet" onClick={remove}>Delete employee</button>
+        </div>
+      )}
 
       <div className="dock">
         <Link className="round" to="/employees" aria-label="Back"><Icon name="back" /></Link>

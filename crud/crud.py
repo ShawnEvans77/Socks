@@ -20,21 +20,25 @@ _MENU_GROUPS = (
         ("8", "Update Pay Period", "update_pay_period"),
         ("9", "Update Invalid Date", "update_invalid_date"),
         ("10", "Update Employee Schedule", "update_employee_schedule"),
-        ("11", "Update Employee Budget", "update_employee_budget"),
-        ("12", "Update Employee Pay Rate", "update_employee_pay_rate"),
-        ("13", "Update Employee EMPLID", "update_employee_emplid"),
+        ("11", "Update Employee Department", "update_employee_department"),
+        ("12", "Update Employee Dept Number", "update_employee_dept_number"),
+        ("13", "Update Employee Extension", "update_employee_extension"),
+        ("14", "Update Employee Pay Rate", "update_employee_pay_rate"),
+        ("15", "Update Employee EMPLID", "update_employee_emplid"),
+        ("16", "Rename Employee", "rename_employee"),
     )),
     ("DELETE", Color.RED, (
-        ("14", "Delete Pay Period(s)", "delete_pay_period"),
-        ("15", "Delete Invalid Date(s)", "delete_invalid_date"),
+        ("17", "Delete Pay Period(s)", "delete_pay_period"),
+        ("18", "Delete Invalid Date(s)", "delete_invalid_date"),
+        ("19", "Delete Employee", "delete_employee"),
     )),
     ("RESTORE", Color.GREEN, (
-        ("16", "Restore Missing Pay Periods", "restore_pay_periods"),
-        ("17", "Restore Missing Invalid Dates", "restore_invalid_dates"),
+        ("20", "Restore Missing Pay Periods", "restore_pay_periods"),
+        ("21", "Restore Missing Invalid Dates", "restore_invalid_dates"),
     )),
     ("TIMESHEETS", Color.BLUE, (
-        ("18", "View Saved Timesheets", "read_timesheets"),
-        ("19", "Delete Saved Timesheet", "delete_timesheet"),
+        ("22", "View Saved Timesheets", "read_timesheets"),
+        ("23", "Delete Saved Timesheet", "delete_timesheet"),
     )),
 )
 _ACTIONS = {
@@ -49,7 +53,7 @@ def _row(content: str = "") -> str:
 
 
 def _option(key: str, label: str, color: str) -> str:
-    return c(f"  {key}", color, Color.BOLD) + c(f"  {label}")
+    return c(f"  {key:>2}", color, Color.BOLD) + c(f"  {label}")
 
 
 def menu() -> None:
@@ -64,7 +68,7 @@ def menu() -> None:
             print(_row(_option(key, label, group_color)))
 
     print(c("  ╠" + "═" * _WIDTH + "╣", Color.CYAN))
-    print(_row(c("  m  Show menu", Color.DIM, Color.BOLD)))
+    print(_row(c("   m  Show menu", Color.DIM, Color.BOLD)))
     print(c("  ╚" + "═" * _WIDTH + "╝", Color.CYAN))
     print()
 

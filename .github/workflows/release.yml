@@ -55,8 +55,12 @@ jobs:
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
           python release/build.py
 
-      - name: Install it and use it
+      - name: Update the last version and use it
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          gh release download --pattern SocksSetup.exe --dir last
+          Start-Process last/SocksSetup.exe "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
           Start-Process release/out/SocksSetup.exe "/VERYSILENT /SUPPRESSMSGBOXES /LOG=install.log" -Wait
           python release/smoke_test.py "$env:LOCALAPPDATA\Programs\Socks"
 

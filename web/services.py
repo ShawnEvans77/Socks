@@ -10,6 +10,7 @@ import datetime as dt
 import re
 from dataclasses import dataclass, field
 
+from src.constants.payroll import DEFAULT_DEPARTMENT, DEFAULT_DEPT_NUMBER, DEFAULT_EXTENSION
 from src.constants.schedule import DAYS_PER_WEEK, weekday_index
 from src.objects.clock import Clock
 from src.objects.sheet_writer import SheetWriter
@@ -137,6 +138,20 @@ def find_employee(employees, name: str):
     )
 
 
+def department_defaults(employees) -> dict[str, str]:
+    """What a new employee starts with: the department of the person added last,
+    since people sharing a copy of Socks usually share one."""
+
+    if employees:
+        last = employees[-1]
+        return {"department": last.department, "dept_number": last.dept_number, "extension": last.extension}
+    return {
+        "department": DEFAULT_DEPARTMENT,
+        "dept_number": DEFAULT_DEPT_NUMBER,
+        "extension": DEFAULT_EXTENSION,
+    }
+
+
 def split_name(name: str) -> tuple[str, str]:
     """Return (first, last); everything before the final word is the first name."""
 
@@ -146,7 +161,18 @@ def split_name(name: str) -> tuple[str, str]:
     return " ".join(parts[:-1]), parts[-1]
 
 
-def timesheet_file_name(name: str, pay_period: int) -> str:
+def timesheet_file_name(name: str, pay_period: int, start: dt.date) -> str:
+    """"Shawn_Evans_Timesheet_22_2026.pdf". The whole name, so people who share a last
+    name don't replace each other's, and the year, because the numbers come round again."""
+
+    words = [re.sub(r"[^\w-]", "", word) for word in name.split()]
+    safe_name = "_".join(word[:1].upper() + word[1:] for word in words if word) or "Employee"
+    return f"{safe_name}_Timesheet_{int(pay_period)}_{start.year}.pdf"
+
+
+def old_timesheet_file_name(name: str, pay_period: int) -> str:
+    """What version 1.1 and earlier called it, to recognize timesheets saved then."""
+
     _, last = split_name(name)
     safe_last = re.sub(r"[^\w-]", "", last) or "Employee"
     return f"{safe_last.capitalize()}_Timesheet_{int(pay_period)}.pdf"
@@ -357,5 +383,6 @@ def generate_timesheet(
     )
     sheet.name = employee.name
     sheet.write_timesheet()
-    title = timesheet_file_name(employee.name, pay_period).removesuffix(".pdf")
+    start, _ = pay_table.get_pay_dict()[int(pay_period)]
+    title = timesheet_file_name(employee.name, pay_period, start).removesuffix(".pdf")
     return sheet.to_bytes(title=title), sheet.marks()

@@ -1,37 +1,54 @@
 /* Every colour in the app is a token here.
-   Maroon is worked, and the one main action. Gold is anything that changed. */
+   Maroon is worked, and the one main action. Gold is anything that changed.
+   Dark is the same wool with the lamp turned down: big areas stay deep, and only
+   words and the socks are bright. No other large thing may be. */
 :root {
   color-scheme: light dark;
-  --page: light-dark(#f0e2e7, #191317);
-  --card: light-dark(#fffafb, #251c21);
-  --quiet: light-dark(#f6eaee, #31252b);
-  --line: light-dark(#dfcad2, #43333b);
-  --edge: light-dark(#91777f, #8d7680);
-  --ink: light-dark(#2a151d, #f6ecef);
-  --ink-2: light-dark(#654c55, #c1abb4);
-  --maroon: light-dark(#8a2447, #a83a62);
-  --maroon-deep: light-dark(#5f1430, #742043);
-  --maroon-ink: light-dark(#8a2447, #f39ab5);
-  --blush: light-dark(#f7d9e2, #452530);
-  --on-maroon: #ffffff;
-  --rope: light-dark(#7a5a45, #a08670);
-  --maroon-top: light-dark(#8a2447, #5f1430);
-  --gold: light-dark(#f2b233, #e7a92e);
-  --gold-deep: light-dark(#c98609, #a9740f);
-  --gold-ink: light-dark(#704800, #f3c766);
-  --cream: light-dark(#ffedc2, #3b2d15);
+  --page: light-dark(#f0e2e7, #27101b);
+  --card: light-dark(#fffafb, #341926);
+  --quiet: light-dark(#f6eaee, #442433);
+  --line: light-dark(#dfcad2, #573141);
+  --edge: light-dark(#91777f, #987482);
+  --ink: light-dark(#2a151d, #ecdde2);
+  --ink-2: light-dark(#654c55, #c2a4af);
+  --maroon: light-dark(#8a2447, #832a49);
+  --maroon-deep: light-dark(#5f1430, #4c1428);
+  --maroon-ink: light-dark(#8a2447, #d997aa);
+  --blush: light-dark(#f7d9e2, #522438);
+  --on-maroon: light-dark(#ffffff, #f8e6eb);
+  --rope: light-dark(#7a5a45, #80634f);
+  /* The header and the knitted band, and how much the band is shaded. */
+  --cloth: light-dark(#8a2447, #4f1a30);
+  --shade: light-dark(transparent, rgb(30 8 17 / 0.5));
+  --paper-shade: light-dark(transparent, rgb(42 22 32 / 0.2));
+  --cloth-deep: light-dark(#5f1430, #2b0b18);
+  --gold: light-dark(#f2b233, #b58639);
+  --gold-deep: light-dark(#c98609, #73511c);
+  --gold-ink: light-dark(#704800, #dbb26c);
+  --cream: light-dark(#ffedc2, #49301c);
   --on-gold: #2c1a00;
-  --error: light-dark(#b3261e, #ffa08f);
-  --error-soft: light-dark(#fde3df, #40201b);
-  --focus: light-dark(#2456d6, #9ab6ff);
-  --veil: rgb(40 12 22 / 0.5);
+  --error: light-dark(#b3261e, #e58a76);
+  --error-soft: light-dark(#fde3df, #43201c);
+  --focus: light-dark(#2456d6, #93aee6);
+  --veil: light-dark(rgb(40 12 22 / 0.5), rgb(18 3 9 / 0.72));
   /* Things you can press stand on a solid edge and sink when pressed. */
-  --stand: 0 5px 0 var(--line);
+  --ledge: light-dark(#dfcad2, #16070e);
+  --stand: 0 5px 0 var(--ledge);
   /* Corners: cards, then buttons and boxes, then small things. */
   --round-l: 28px;
   --round: 18px;
   --round-s: 12px;
-  --float: 0 10px 30px rgb(50 10 25 / 0.22);
+  --float: 0 10px 30px light-dark(rgb(50 10 25 / 0.22), rgb(12 2 6 / 0.6));
+  /* The yarns of the socks. */
+  --wool-gold: light-dark(#f3b63a, #f2b03a);
+  --wool-rose: light-dark(#e99ab0, #ec8fab);
+  --wool-wine: light-dark(#8a1f42, #c73a68);
+  --wool-plum: light-dark(#6d1734, #9c2a53);
+  --wool-bark: light-dark(#4a1b2c, #f5cda8);
+  --wool-pine: light-dark(#2f6f62, #3fa088);
+  --wool-violet: light-dark(#54406e, #9a7bd0);
+  --wool-rust: light-dark(#d9603b, #e46c45);
+  --wool-sky: light-dark(#4d7fa8, #5ca3d6);
   --display: 'Bricolage Grotesque Variable', 'Bahnschrift', system-ui, sans-serif;
   --body: 'Figtree Variable', 'Segoe UI', system-ui, sans-serif;
   --spring: cubic-bezier(0.22, 1.2, 0.36, 1);

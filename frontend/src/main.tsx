@@ -2,6 +2,7 @@ import '@fontsource-variable/bricolage-grotesque/wght.css'
 import '@fontsource-variable/figtree/wght.css'
 import './styles.css'
 import { StrictMode, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router'
 import { ApiError } from './api'
@@ -22,13 +23,19 @@ function ThemeButton() {
   const system = matchMedia('(prefers-color-scheme: dark)')
   const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? (system.matches ? 'dark' : 'light'))
   const other = theme === 'dark' ? 'light' : 'dark'
+  function change() {
+    document.documentElement.dataset.theme = other
+    localStorage.setItem('socks theme', other)
+    flushSync(() => setTheme(other))
+  }
   return (
     <button
       type="button" className="round" aria-label={`Use the ${other} theme`}
       onClick={() => {
-        document.documentElement.dataset.theme = other
-        localStorage.setItem('socks theme', other)
-        setTheme(other)
+        // The new side rolls down over the old one (movement.css).
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+        if (still || !document.startViewTransition) change()
+        else document.startViewTransition(change).ready.catch(() => {})
       }}
     >
       <Icon name={theme === 'dark' ? 'sun' : 'moon'} />

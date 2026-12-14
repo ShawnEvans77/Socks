@@ -2,14 +2,17 @@ import { useId, type CSSProperties } from 'react'
 
 // Everyone gets a sock. The same name always gives the same one.
 
+/** A pale yarn, which is a little softer in the dark. */
+const pale = (color: string) => `light-dark(${color}, color-mix(in oklab, ${color} 94%, #341926))`
+
 const YARNS = [
-  { knit: '#8a1f42', trim: '#f3b63a', mark: '#fbe3ea' },
-  { knit: '#f3b63a', trim: '#8a1f42', mark: '#fff6df' },
-  { knit: '#e99ab0', trim: '#6d1734', mark: '#fff1f4' },
-  { knit: '#2f6f62', trim: '#f6c9a8', mark: '#e3f2ea' },
-  { knit: '#54406e', trim: '#f0a6b8', mark: '#efe6f8' },
-  { knit: '#d9603b', trim: '#4a1b2c', mark: '#ffe9d6' },
-  { knit: '#4d7fa8', trim: '#f7e2b0', mark: '#e8f3fb' },
+  { knit: 'var(--wool-wine)', trim: 'var(--wool-gold)', mark: pale('#fbe3ea') },
+  { knit: 'var(--wool-gold)', trim: 'var(--wool-wine)', mark: pale('#fff6df') },
+  { knit: 'var(--wool-rose)', trim: 'var(--wool-plum)', mark: pale('#fff1f4') },
+  { knit: 'var(--wool-pine)', trim: pale('#f6c9a8'), mark: pale('#e3f2ea') },
+  { knit: 'var(--wool-violet)', trim: pale('#f0a6b8'), mark: pale('#efe6f8') },
+  { knit: 'var(--wool-rust)', trim: 'var(--wool-bark)', mark: pale('#ffe9d6') },
+  { knit: 'var(--wool-sky)', trim: pale('#f7e2b0'), mark: pale('#e8f3fb') },
 ]
 
 const PATTERNS = [

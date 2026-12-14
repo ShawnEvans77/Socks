@@ -110,7 +110,7 @@
   width: 12px;
   height: 30px;
   border-radius: 4px;
-  background: var(--gold);
+  background: light-dark(var(--gold), var(--wool-gold));
   box-shadow: inset -3px 0 0 var(--gold-deep);
 }
 
@@ -161,8 +161,8 @@
 .is-no {
   --yarn: var(--maroon);
   --under: var(--maroon-deep);
-  --text: #fff;
-  --a: #f2b233;
+  --text: var(--on-maroon);
+  --a: var(--gold);
   --b: var(--maroon-deep);
 }
 
@@ -170,8 +170,8 @@
   --yarn: var(--gold);
   --under: var(--gold-deep);
   --text: var(--on-gold);
-  --a: #8a2447;
-  --b: #fff3d6;
+  --a: var(--maroon);
+  --b: light-dark(#fff3d6, #d9c3a3);
 }
 
 /* Type a pay period, with what it stands for under it. */

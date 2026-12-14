@@ -247,7 +247,7 @@
     width: 100%;
   }
 
-  .is-new .field:nth-child(n) {
+  .is-person .field:nth-child(n) {
     grid-column: 1 / -1;
   }
 
@@ -356,10 +356,6 @@
     display: block;
     color: var(--ink-2);
     font-size: 1rem;
-  }
-
-  .row-actions {
-    margin-left: 0;
   }
 }
 

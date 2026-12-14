@@ -121,7 +121,7 @@ class AppFlowTests(unittest.TestCase):
              redirect_stdout(output):
             app_main._step_work_days("Shawn", "Evans", 1)
 
-        ask_yes_no.assert_called_once_with("Any notable changes to account for this week?")
+        ask_yes_no.assert_called_once_with("Did anything change this pay period?")
         prompt.assert_not_called()
         self.assertEqual(schedule_table.missed, set())
         self.assertEqual(schedule_table.missed_split_shifts, {})
@@ -143,9 +143,9 @@ class AppFlowTests(unittest.TestCase):
         self.assertEqual(
             [call.args[0] for call in ask_yes_no.call_args_list],
             [
-                "Any notable changes to account for this week?",
+                "Did anything change this pay period?",
                 "Did you miss any days this pay period?",
-                "Did you miss your split schedule?",
+                "Did you miss one shift of a split day?",
                 "Did you work an extra day, or different hours on any day?",
             ],
         )
@@ -164,7 +164,6 @@ class AppFlowTests(unittest.TestCase):
             WorkDaysFlow(schedule_table, pay_table).collect_missed_split_shifts("Shawn Evans", 1)
 
         first_thursday = dt.datetime(2026, 4, 9)
-        second_thursday = dt.datetime(2026, 4, 16)
         self.assertEqual(
             schedule_table.get_missed_split_shifts("Shawn Evans"),
             {first_thursday: {("2:15PM", "3:15PM")}},
@@ -252,17 +251,21 @@ class AppFlowTests(unittest.TestCase):
             "update_pay_period",
             "update_invalid_date",
             "update_employee_schedule",
-            "update_employee_budget",
+            "update_employee_department",
+            "update_employee_dept_number",
+            "update_employee_extension",
             "update_employee_pay_rate",
             "update_employee_emplid",
+            "rename_employee",
             "delete_pay_period",
             "delete_invalid_date",
+            "delete_employee",
             "restore_pay_periods",
             "restore_invalid_dates",
             "read_timesheets",
             "delete_timesheet",
         ]
-        choices = [str(number) for number in range(1, 20)] + ["q"]
+        choices = [str(number) for number in range(1, 24)] + ["q"]
 
         with redirect_stdout(StringIO()), \
              patch.object(crud_app.wrapper, "Wrapper", return_value=RecordingWrapper()), \
@@ -282,7 +285,7 @@ class AppFlowTests(unittest.TestCase):
             int(number)
             for number in re.findall(r"(?m)^\s*║\s*(\d+)\s{2}", plain_output)
         ]
-        self.assertEqual(numbers, list(range(1, 20)))
+        self.assertEqual(numbers, list(range(1, 24)))
         self.assertIn("3  New Employee", plain_output)
 
     def test_crud_exit_command_quits_from_menu(self):

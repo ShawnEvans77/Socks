@@ -292,7 +292,7 @@ class SheetWriter:
     def write_department(self):
         """Write the employee's department."""
         self._write_guide_field(
-            guide.Indices.dept_index.value, guide.LearningCenter.lc_dept_name.value
+            guide.Indices.dept_index.value, self.schedule_table.get_department(self.name)
         )
 
     def write_pay(self):
@@ -302,16 +302,14 @@ class SheetWriter:
 
     def write_department_number(self):
         """Write the department number."""
-        budget = self.schedule_table.get_budget(self.name)
-        department_number = f"{guide.LearningCenter.lc_dept_prefix.value}-{budget}"
         self._write_guide_field(
-            guide.Indices.dept_num_index.value, department_number
+            guide.Indices.dept_num_index.value, self.schedule_table.get_dept_number(self.name)
         )
 
     def write_department_extension(self):
         """Write the department extension."""
         self._write_guide_field(
-            guide.Indices.dept_ext_index.value, guide.LearningCenter.lc_dept_ext.value
+            guide.Indices.dept_ext_index.value, self.schedule_table.get_extension(self.name)
         )
 
     def _write_guide_field(self, index: int, value: str) -> None:

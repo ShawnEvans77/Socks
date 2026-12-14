@@ -16,15 +16,22 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-URL = "http://127.0.0.1:47625"
-
-
 HOME = Path()
 
 
-def ask(path: str, body: dict | None = None):
+def address(pid: int) -> str | None:
+    """Where the copy this test started is listening. A Socks that was already open has another port."""
+    listed = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True).stdout
+    for line in listed.splitlines():
+        parts = line.split()
+        if len(parts) == 5 and parts[3] == "LISTENING" and parts[4] == str(pid):
+            return f"http://{parts[1]}"
+    return None
+
+
+def ask(url: str, path: str, body: dict | None = None):
     request = urllib.request.Request(
-        URL + path, json.dumps(body).encode() if body else None, {"Content-Type": "application/json"},
+        url + path, json.dumps(body).encode() if body else None, {"Content-Type": "application/json"},
     )
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
@@ -33,7 +40,7 @@ def ask(path: str, body: dict | None = None):
         raise SystemExit(f"{path} was refused ({refused.code}): {refused.read().decode()}\n{_log(HOME)}") from None
 
 
-def test_window(program: Path, home: Path, env: dict) -> int:
+def test_window(program: Path, home: Path, env: dict) -> tuple[int, str]:
     started = time.perf_counter()
     socks = subprocess.Popen([program], env=env)
     try:
@@ -42,16 +49,18 @@ def test_window(program: Path, home: Path, env: dict) -> int:
             if socks.poll() is not None or time.perf_counter() - started > 60:
                 sys.exit(f"The window never opened. {_log(home)}")
             time.sleep(0.05)
-        assert ask("/api/home")["employees"] == [], "a new copy has no employees"
+        url = address(socks.pid)
+        assert url, "Socks.exe is not listening"
+        assert ask(url, "/api/home")["employees"] == [], "a new copy has no employees"
         print(f"Socks.exe answered {time.perf_counter() - started:.1f} seconds after it was opened")
 
         week = [["09:00", "17:00", "", ""] if 1 <= day <= 3 else ["", "", "", ""] for day in range(7)]
-        ask("/api/employees/add", {
-            "first": "Test", "last": "Person", "emplid": "12345678", "budget": "54",
-            "payRate": "20", "schedule": week,
+        ask(url, "/api/employees/add", {
+            "first": "Test", "last": "Person", "emplid": "12345678", "payRate": "20",
+            "department": "Math", "deptNumber": "700-12", "extension": "0042", "schedule": week,
         })
-        period = ask("/api/pay-periods")["rows"][0]["number"]
-        made = ask("/api/timesheet", {"employee": "Test Person", "period": period, "changes": "none"})
+        period = ask(url, "/api/pay-periods")["rows"][0]["number"]
+        made = ask(url, "/api/timesheet", {"employee": "Test Person", "period": period, "changes": "none"})
         pdf = home / "timesheets" / made["file"]
         assert made["total"] > 0 and pdf.read_bytes().startswith(b"%PDF")
         print(f"Socks.exe made {made['file']}, {made['total']:g} hours")
@@ -60,18 +69,18 @@ def test_window(program: Path, home: Path, env: dict) -> int:
         assert subprocess.run([program], env=env, timeout=20).returncode == 0
         assert socks.poll() is None
         pdf.unlink()
-        return int(period)
+        return int(period), made["file"]
     finally:
         socks.kill()
 
 
-def test_terminal(program: Path, home: Path, env: dict, period: int) -> None:
+def test_terminal(program: Path, home: Path, env: dict, period: int, file_name: str) -> None:
     typed = ["1", "test", "person", "n", str(period), "n", "2", "7", "q", "q"]
     result = subprocess.run(
         [program], input="\n".join(typed) + "\n", env=env, timeout=60,
         capture_output=True, encoding="utf-8",
     )
-    pdf = home / "timesheets" / f"Person_Timesheet_{period}.pdf"
+    pdf = home / "timesheets" / file_name
     if result.returncode or not pdf.is_file():
         sys.exit(f"SocksCmd.exe failed.\n{result.stdout}\n{result.stderr}")
     print(f"SocksCmd.exe made {pdf.name}")
@@ -87,8 +96,8 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="socks-smoke-", ignore_cleanup_errors=True) as temp:
         HOME = home = Path(temp).resolve()
         env = {**os.environ, "SOCKS_HOME": str(home)}
-        number = test_window(folder / "Socks.exe", home, env)
-        test_terminal(folder / "SocksCmd.exe", home, env, number)
+        number, file_name = test_window(folder / "Socks.exe", home, env)
+        test_terminal(folder / "SocksCmd.exe", home, env, number, file_name)
         if (home / "socks.log").is_file():
             sys.exit(f"Something was logged:\n{_log(home)}")
     print("Both programs work.")
