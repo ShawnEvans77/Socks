@@ -12,6 +12,10 @@ The first time, open **employees**, press **Add employee** and type your name, E
 
 Download the new SocksSetup.exe and open it. Your employees, pay periods and timesheets stay. Then open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add the new dates.
 
+## What's new in 1.2.1
+
+- The white line beside the window's X is gone. The window's thin border now matches its title bar.
+
 ## What's new in 1.2.0
 
 - Each employee has their own department, department number and extension. Socks works for any department now.

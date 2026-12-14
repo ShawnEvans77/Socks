@@ -23,7 +23,7 @@ _user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
 _user32.MessageBoxW.argtypes = (wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT)
 
 _ALREADY_EXISTS = 183
-_CAPTION_COLOR, _TEXT_COLOR = 35, 36
+_BORDER_COLOR, _CAPTION_COLOR, _TEXT_COLOR = 34, 35, 36
 
 
 class OnlyOne:
@@ -58,9 +58,13 @@ def end_program() -> None:
 
 
 def color_title_bar(handle: int, color: str) -> None:
-    """Paint the title bar, with white text. Windows 10 ignores this."""
+    """Paint the title bar, with white text. Windows 10 ignores this.
+
+    The border needs the color too, or Windows leaves a white line beside the X.
+    """
     red, green, blue = (int(color[n:n + 2], 16) for n in (1, 3, 5))
-    for attribute, value in ((_CAPTION_COLOR, red | green << 8 | blue << 16), (_TEXT_COLOR, 0xFFFFFF)):
+    paint = red | green << 8 | blue << 16
+    for attribute, value in ((_BORDER_COLOR, paint), (_CAPTION_COLOR, paint), (_TEXT_COLOR, 0xFFFFFF)):
         number = ctypes.c_int(value)
         ctypes.windll.dwmapi.DwmSetWindowAttribute(
             wintypes.HWND(handle), attribute, ctypes.byref(number), ctypes.sizeof(number)
