@@ -1,8 +1,13 @@
 # Socks
 
-A timesheet generator for Brooklyn College part-time workers. Use it from the command line or from a local web app in your browser.
+A timesheet generator for Brooklyn College part-time workers. Use it as a Windows app, in your browser, or from the command line.
 
-![Socks web app home page](docs/screenshots/home.png)
+![The Socks start page](docs/screenshots/home.png)
+
+## Download
+On Windows 10 or 11, get **SocksSetup.exe** from the [latest release](https://github.com/ShawnEvans77/Socks/releases/latest) and open it. You don't need Python. Your timesheets are saved in **Documents > Socks Timesheets**.
+
+To run Socks from the code instead, follow the steps below. That copy keeps its own separate data.
 
 ## Setup
 ```sh
@@ -11,9 +16,9 @@ cd Socks
 pip install -r requirements.txt
 ```
 
-Run every command from the `Socks` folder. Both versions do the same things, make the same PDF, and share the same database and `timesheets` folder.
+Run every command from the `Socks` folder. The web app and the command line app do the same things, make the same PDF, and share the same database and `timesheets` folder.
 
-The first time you run either version, Socks creates `resources/database/socks.db` from `starter.db`, which comes with the 2026-27 pay periods and days off but no employees. Add yourself on the **Employees** page or with `py -m crud.crud`. Your `socks.db` and your timesheets stay on your computer and are never committed.
+The first time you run either one, Socks creates `resources/database/socks.db` from `starter.db`, which comes with the 2026-27 pay periods and days off but no employees. Add yourself on the **Employees** page or with `py -m crud.crud`. Your `socks.db` and your timesheets stay on your computer and are never committed.
 
 ## Run the web app
 ```sh
@@ -27,16 +32,19 @@ Your browser opens to http://127.0.0.1:5050/.
 - It only listens on this computer. There is no login, so don't expose it to a network.
 
 ### Make a timesheet
-1. On the home page, click your name. The current pay period and its due date are at the top. If your EMPLID isn't saved yet, the app asks for it once. The next page shows which pay period the timesheet is for. Use the arrows beside it for the one before or after. For any other, press **Change pay period** and type its number or any date in it, or pick from the list that drops down.
-2. Answer **Did anything change?** If you worked your usual hours, press **No** and your timesheet is made.
+1. Press **start**, then pick your name. If the last pay period's timesheet is still due, a gold bar offers to make that one.
+2. Check the pay period. To use another one, press **Change pay period** and type its number or any date in it, or pick from the list that drops down. If your EMPLID isn't saved yet, the app asks for it once.
+3. Answer **Did anything change?** If you worked your usual hours, press **no** and your timesheet is made.
+
+![Picking whose timesheet to make](docs/screenshots/start.png)
 
 ![The question "Did anything change?"](docs/screenshots/timesheet.png)
 
-If something did change, press **Yes** and click the days that were different. Only those days ask you anything.
+If something did change, press **yes** and click the days that were different. Only those days ask you anything.
 - **A day you usually work:** press **Missed it** or **Different hours**. On a split day you can also mark just one of the two shifts as missed.
 - **A day you are usually off:** type the start and end time.
 
-Type times the short way. `9` and `5` become `9 AM` and `5 PM`, and `930`, `2:15p`, `14:00` and `noon` work too. The hours it understood show next to the boxes, and the total updates as you go. The **✕** on a row puts that day back to normal.
+Type times the short way. `9` and `5` become `9 AM` and `5 PM`, and `930`, `2:15p`, `14:00` and `noon` work too. The total updates as you go. The **✕** on a row closes the second shift if there is one, and otherwise puts that day back to normal.
 
 ![Picking the days that were different](docs/screenshots/timesheet-changes.png)
 
@@ -44,12 +52,14 @@ You get your total hours, hours per week, the due date, the pay date and a list 
 
 ![Timesheet ready page](docs/screenshots/result.png)
 
-Saved timesheets are listed on the home page, where you can open, download or delete them.
+The **timesheets** page lists every saved timesheet by pay period, where you can open, download or delete them.
+
+![The list of saved timesheets](docs/screenshots/timesheets.png)
 
 ### Employees, pay periods and days off
 These pages replace the CRUD menu.
 
-- **Employees**: add an employee, or edit their EMPLID, hourly pay, department and weekly schedule, all on one page. Click the days they work and type the hours. **Same hours** copies one day's hours to the days that are still empty.
+- **Employees**: add an employee, or edit their EMPLID, hourly pay, department and weekly schedule, all on one page. Click the days they work and type the hours. **Same for** copies one day's hours to the days that are still empty.
 - **Pay periods**: add, edit or delete pay periods. The next number and dates are filled in for you, and the end date is always the last of 14 days.
 - **Days off**: a calendar of holidays and other days when nobody is paid for scheduled hours. Click a day to add it, or click a day off to remove it.
 
