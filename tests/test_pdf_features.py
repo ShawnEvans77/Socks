@@ -176,9 +176,16 @@ class PdfFeatureTests(unittest.TestCase):
             blank = PdfReader(BytesIO(sheet.to_bytes())).pages[0].extract_text()
             sheet.write_timesheet()
         filled = PdfReader(BytesIO(sheet.to_bytes())).pages[0].extract_text()
-        marks = " ".join(mark["text"] for mark in sheet.marks() if mark["kind"] == "text")
+        marks = [mark["text"] for mark in sheet.marks() if mark["kind"] == "text"]
         self.assertIn("90000001", marks)
-        self.assertEqual(sorted((blank + " " + marks).split()), sorted(filled.split()))
+
+        # pypdf versions disagree on where the spaces between words go, so leave them out.
+        def letters(text):
+            return "".join(text.split())
+
+        for mark in marks:
+            self.assertIn(letters(mark), letters(filled))
+        self.assertEqual(sorted(letters(blank + "".join(marks))), sorted(letters(filled)))
 
     def test_preview_picture_was_made_from_this_template(self):
         """frontend/src/blank-timesheet.webp is a picture of the template without its
