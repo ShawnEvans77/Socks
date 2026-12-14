@@ -1,7 +1,9 @@
 import re
-from pathlib import Path
+import threading
 
-from src.constants import filenames, guide
+from src.constants import guide
+from src.objects.sheet_writer import warm_up
+from src.utils import places
 from src.utils.database import DatabaseError
 from web import services
 
@@ -142,12 +144,11 @@ def _generate(first: str, last: str, pay_period: int) -> str:
     days = services.build_days(pay_table, employee.schedule, pay_period)
     services.mark_changes(days, changes)
 
-    template = Path(filenames.asset_folder) / filenames.pdf_input_folder / filenames.starting_pdf
-    pdf = services.generate_timesheet(
-        template, employee, pay_period, pay_table, schedule_table, changes
+    pdf, _ = services.generate_timesheet(
+        places.template_pdf(), employee, pay_period, pay_table, schedule_table, changes
     )
     file_name = services.timesheet_file_name(employee.name, pay_period)
-    folder = Path(filenames.output_folder)
+    folder = places.timesheets()
     folder.mkdir(parents=True, exist_ok=True)
     (folder / file_name).write_bytes(pdf)
 
@@ -162,7 +163,13 @@ def _generate(first: str, last: str, pay_period: int) -> str:
     return file_name
 
 
-def main() -> None:
+def get_ready() -> None:
+    """Load the PDF tools while the questions are being answered."""
+    threading.Thread(target=warm_up, args=(str(places.template_pdf()),), daemon=True).start()
+
+
+def main() -> bool:
+    """Make one timesheet. True when the user quit instead of finishing."""
     console.banner()
     step = 1
     first = last = None
@@ -184,11 +191,12 @@ def main() -> None:
                     except OSError:
                         console.warn("The timesheet could not be saved. If it's open in another "
                                      "program, close it and try again.")
-                        return
+                        return False
                     except (DatabaseError, ValueError) as exc:
                         console.warn(f"The timesheet could not be made: {exc}")
-                        console.info("Fix it with py -m crud.crud, then try again.")
-                        return
+                        fix = "from the start menu" if places.PACKAGED else "with py -m crud.crud"
+                        console.info(f"Fix it {fix}, then try again.")
+                        return False
                     saved_name = console.color(
                         file_name, console.Color.BOLD, console.Color.WHITE
                     )
@@ -213,7 +221,7 @@ def main() -> None:
                     print(f"  {thanks}")
                     console.rule()
                     console.blank()
-                    return
+                    return False
             except BackApp:
                 if step > 1:
                     step -= 1
@@ -231,7 +239,9 @@ def main() -> None:
         print(console.color("  Interrupted. Goodbye! 🧦", console.Color.DIM))
         console.rule()
         console.blank()
+    return True
 
 
 if __name__ == "__main__":
+    get_ready()
     main()

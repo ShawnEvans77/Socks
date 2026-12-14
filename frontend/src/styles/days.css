@@ -1,0 +1,105 @@
+/* Day buttons. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ask .tiles {
+  margin-top: 26px;
+  padding: 18px;
+  border: 2px solid var(--line);
+  border-radius: 22px;
+  background: var(--card);
+}
+
+.tile {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 98px;
+  padding: 6px 2px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--quiet);
+  line-height: 1.2;
+  transition: translate 160ms, background-color 180ms, color 180ms;
+}
+
+.tile:hover {
+  translate: 0 -3px;
+  border-color: var(--edge);
+}
+
+.tile:active {
+  translate: 0 0;
+  scale: 0.96;
+}
+
+.tile-name {
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.tile-date {
+  font: 750 1.75rem/1.1 var(--display);
+}
+
+.tile-month {
+  position: absolute;
+  white-space: nowrap;
+  top: -9px;
+  left: 12px;
+  padding: 0 8px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.tile-state {
+  font-size: 1rem;
+}
+
+.tile.is-off,
+.tile.is-closed {
+  color: var(--ink-2);
+}
+
+.tile.is-worked {
+  background: var(--maroon);
+  color: var(--on-maroon);
+}
+
+.tile.is-extra {
+  background: var(--gold);
+  color: var(--on-gold);
+}
+
+.tile.is-missed {
+  border: 2px dashed var(--gold-ink);
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.tile.is-open {
+  border-color: var(--gold-deep);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.tile[aria-pressed='true'] {
+  animation: press 320ms var(--spring);
+}
+
+.is-week .tile {
+  min-height: 84px;
+}
+
+.is-week .tile-name {
+  font: 750 1.375rem/1.2 var(--display);
+}

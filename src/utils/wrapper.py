@@ -3,10 +3,10 @@ from pathlib import Path
 
 from web import calendar_view, services
 
-from ..constants import filenames, guide
+from ..constants import guide
 from ..constants.payroll import DEFAULT_PAY_RATE
 from ..constants import schedule as schedule_rules
-from . import times
+from . import places, times
 from .terminal import Color, color as c, pad
 from .database import (
     DatabaseError,
@@ -627,7 +627,7 @@ class Wrapper:
     @staticmethod
     def _saved_timesheets() -> list[Path]:
         """Saved PDFs, newest first."""
-        files = [path for path in Path(filenames.output_folder).glob("*.pdf") if path.is_file()]
+        files = [path for path in places.timesheets().glob("*.pdf") if path.is_file()]
         return sorted(files, key=lambda path: path.stat().st_mtime, reverse=True)
 
     def read_timesheets(self):

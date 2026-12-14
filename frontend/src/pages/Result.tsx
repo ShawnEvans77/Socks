@@ -1,13 +1,15 @@
 import { Link, Navigate, useLocation } from 'react-router'
 import { downloadUrl, pdfUrl, type Made } from '../api'
+import { Paper } from '../Paper'
 import { Sock } from '../Sock'
 import { Icon } from '../ui'
 
 export function ResultPage() {
   // The browser keeps this through a refresh. Without it there is nothing to show.
   const made = useLocation().state as Made | null
-  if (!made) return <Navigate to="/" replace />
-  const { employee, period, total, weeks, lines, file, version, payday } = made
+  // A result kept from before the preview was drawn here has no marks.
+  if (!made?.marks) return <Navigate to="/" replace />
+  const { employee, period, total, weeks, lines, file, version, payday, marks } = made
   const pdf = pdfUrl(file, version)
   const again = new URLSearchParams({ employee, period: String(period.number), step: 'days' })
 
@@ -47,7 +49,7 @@ export function ResultPage() {
         </p>
       </div>
 
-      <div className="paper"><iframe title="Preview of the PDF" src={`${pdf}#toolbar=0&navpanes=0&view=Fit`} /></div>
+      <Paper marks={marks} />
     </div>
   )
 }

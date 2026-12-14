@@ -343,8 +343,8 @@ def describe_changes(days: list[Day]) -> list[tuple[str, str]]:
 
 def generate_timesheet(
     template_pdf, employee, pay_period: int, pay_table, schedule_table, changes: Changes
-) -> bytes:
-    """Fill in the PDF template and return the finished timesheet."""
+) -> tuple[bytes, list[dict]]:
+    """Fill in the PDF template. Returns the PDF, and what was drawn on the form."""
 
     schedule_table.add_missed_days(employee.name, set(changes.missed_days))
     schedule_table.add_missed_split_shifts(employee.name, changes.missed_split_shifts)
@@ -358,4 +358,4 @@ def generate_timesheet(
     sheet.name = employee.name
     sheet.write_timesheet()
     title = timesheet_file_name(employee.name, pay_period).removesuffix(".pdf")
-    return sheet.to_bytes(title=title)
+    return sheet.to_bytes(title=title), sheet.marks()

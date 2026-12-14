@@ -53,7 +53,7 @@ export function PayPeriodsPage() {
     <div className="page">
       <title>Pay periods - Socks</title>
       <header className="page-head">
-        <h1 className="title">Pay periods</h1>
+        <h1 className="title">pay periods</h1>
         <button type="button" className="btn go" onClick={() => setEditing({ number: next.period, isNew: true, values: next })}>
           <Icon name="plus" />Add pay period
         </button>

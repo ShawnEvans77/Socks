@@ -56,6 +56,12 @@ export interface Sheet {
   closedDays: string[]
 }
 
+/** One thing drawn on the form, in PDF points from the bottom left of the page. */
+export type Mark =
+  | { kind: 'text'; x: number; y: number; text: string; size: number; bold: boolean; anchor: 'start' | 'middle' | 'end' }
+  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; width: number }
+  | { kind: 'clear'; x: number; y: number; width: number; height: number }
+
 export interface Made {
   employee: string
   period: Period
@@ -65,6 +71,7 @@ export interface Made {
   payday: string
   file: string
   version: number
+  marks: Mark[]
 }
 
 export interface Employees {
@@ -131,8 +138,9 @@ export const post = <T = { message: string }>(url: string, body: object) =>
     body: JSON.stringify(body),
   })
 
-/** Load a page's data. The old data stays while a reload is on its way. */
-export function useData<T>(url: string) {
+/** Load a page's data. The old data stays while a reload is on its way, and with
+ * `keep` while another address loads too. */
+export function useData<T>(url: string, keep = false) {
   const [state, setState] = useState<{ url: string; data?: T; error?: ApiError }>({ url })
   const [turn, setTurn] = useState(0)
 
@@ -147,7 +155,7 @@ export function useData<T>(url: string) {
 
   const reload = useCallback(() => setTurn((n) => n + 1), [])
   const fresh = state.url === url
-  return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, reload }
+  return { data: fresh || keep ? state.data : undefined, error: fresh ? state.error : undefined, reload }
 }
 
 export const pdfUrl = (file: string, version: number) => `/timesheets/${encodeURIComponent(file)}?v=${version}`

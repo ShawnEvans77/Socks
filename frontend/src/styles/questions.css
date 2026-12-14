@@ -1,0 +1,343 @@
+/* One question at a time, with your sock hanging beside it. */
+.ask > * + * {
+  margin-top: 22px;
+}
+
+.ask > .who {
+  margin: 0;
+}
+
+.ask > .display,
+.ask form > .display {
+  margin-top: 10px;
+  max-width: 840px;
+}
+
+.ask > .lead,
+.ask form > .lead {
+  margin-top: 12px;
+  max-width: 760px;
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  max-width: calc(100% - 200px);
+  font-size: 1.375rem;
+}
+
+.who span {
+  color: var(--ink-2);
+}
+
+/* Which pay period the timesheet is for. The sock hangs to its right. */
+.period-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: calc(100% - 200px);
+  padding: 14px 20px 14px 14px;
+  border: 2px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+}
+
+.ask > .period-bar {
+  margin-top: 10px;
+}
+
+.ask > .period-bar + .display {
+  margin-top: 26px;
+}
+
+.period-step {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--blush);
+  color: var(--maroon-ink);
+  font-size: 1.375rem;
+  transition: background-color 160ms, color 160ms, scale 120ms;
+}
+
+a.period-step:hover {
+  background: var(--maroon);
+  color: var(--on-maroon);
+}
+
+a.period-step:active {
+  scale: 0.92;
+}
+
+.period-step.is-end {
+  opacity: 0.35;
+}
+
+/* As wide as the longest dates, so the arrows stay under the pointer. */
+.period-shown {
+  flex: 0 1 350px;
+  min-width: 0;
+  text-align: center;
+}
+
+.period-shown p {
+  color: var(--ink-2);
+}
+
+.period-shown strong {
+  display: block;
+  font: 800 2.125rem/1.15 var(--display);
+  letter-spacing: -0.025em;
+}
+
+.period-shown.came-back {
+  animation: from-left 320ms var(--out);
+}
+
+.period-shown.came-on {
+  animation: from-right 320ms var(--out);
+}
+
+.tag.is-past {
+  background: var(--quiet);
+  color: var(--ink-2);
+}
+
+.tag.is-upcoming {
+  background: var(--gold);
+  color: var(--on-gold);
+}
+
+.period-bar .btn {
+  margin-left: auto;
+}
+
+.hanging {
+  position: absolute;
+  z-index: 1;
+  top: -6px;
+  right: 24px;
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.hanging span {
+  position: relative;
+  padding-top: var(--drop);
+  transform-origin: 46% 0;
+  animation: sway 4.6s ease-in-out infinite alternate;
+}
+
+.hanging span::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 45%;
+  width: 3px;
+  height: calc(var(--drop) + 10px);
+  background: var(--rope);
+}
+
+.hanging i {
+  position: absolute;
+  z-index: 1;
+  top: var(--drop);
+  left: calc(45% - 5px);
+  width: 12px;
+  height: 30px;
+  border-radius: 4px;
+  background: var(--gold);
+  box-shadow: inset -3px 0 0 var(--gold-deep);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+  margin-top: 34px !important;
+}
+
+.choice {
+  position: relative;
+  display: grid;
+  align-content: end;
+  min-height: 270px;
+  padding: 28px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 24px;
+  background: linear-gradient(var(--a) 0 14px, var(--b) 14px 28px, var(--a) 28px 42px, var(--b) 42px 56px, var(--a) 56px 70px, transparent 70px) var(--yarn);
+  box-shadow: 0 7px 0 var(--under);
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+  transition: translate 160ms, box-shadow 160ms;
+}
+
+.choice strong {
+  font: 800 5.5rem/0.95 var(--display);
+  letter-spacing: -0.04em;
+}
+
+.choice span:not(.dots) {
+  margin-top: 8px;
+  font-size: 1.375rem;
+  font-weight: 650;
+}
+
+.choice i {
+  position: absolute;
+  right: 28px;
+  bottom: 32px;
+  display: grid;
+  font-size: 2rem;
+  transition: translate 320ms var(--out);
+}
+
+.choice:hover {
+  translate: 0 -3px;
+  box-shadow: 0 10px 0 var(--under);
+}
+
+.choice:hover i {
+  translate: 6px 0;
+}
+
+.choice:active {
+  translate: 0 7px;
+  box-shadow: 0 0 0 var(--under);
+}
+
+.is-no {
+  --yarn: var(--maroon);
+  --under: var(--maroon-deep);
+  --text: #fff;
+  --a: #f2b233;
+  --b: var(--maroon-deep);
+}
+
+.is-yes {
+  --yarn: var(--gold);
+  --under: var(--gold-deep);
+  --text: var(--on-gold);
+  --a: #8a2447;
+  --b: #fff3d6;
+}
+
+.period-box {
+  max-width: 640px;
+}
+
+.found {
+  margin-top: 16px;
+}
+
+.found strong {
+  display: block;
+  font: 750 2rem/1.15 var(--display);
+  letter-spacing: -0.02em;
+}
+
+.found span {
+  color: var(--ink-2);
+  font-size: 1.25rem;
+}
+
+.period-box label {
+  font-weight: 650;
+}
+
+.period-entry {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.period-hover {
+  flex: 1;
+  min-width: 0;
+}
+
+.period-menu {
+  position: absolute;
+  z-index: 3;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding-top: 8px;
+  animation: drop 200ms var(--out);
+}
+
+.period-menu > div {
+  overflow: hidden;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--float);
+}
+
+.period-menu ul {
+  position: relative;
+  max-height: 288px;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.period-menu li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  min-height: 50px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.period-menu li:not(.none):hover {
+  background: var(--quiet);
+}
+
+.period-menu li[aria-selected='true'] {
+  background: var(--blush);
+}
+
+.period-menu b {
+  color: var(--maroon-ink);
+}
+
+.period-menu span {
+  color: var(--ink-2);
+}
+
+.period-menu .none {
+  display: flex;
+  color: var(--ink-2);
+  cursor: default;
+}
+
+.emplid {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  max-width: 560px;
+}
+
+.emplid .field {
+  flex: 1;
+}
+
+.emplid .btn {
+  margin-top: 31px;
+  min-height: 58px;
+}

@@ -53,7 +53,7 @@ export function DaysOffPage() {
       <title>Days off - Socks</title>
       <header className="page-head">
         <div>
-          <h1 className="title">Days off</h1>
+          <h1 className="title">days off</h1>
           <p className="lead">Days the college is closed. Tap one to add or remove it.</p>
         </div>
       </header>

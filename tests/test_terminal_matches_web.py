@@ -123,7 +123,7 @@ class SameTimesheetTests(TerminalTestCase):
                 self.assertEqual(app_main._matching_periods(table, typed), found)
 
     def test_a_pdf_that_cannot_be_saved_is_explained(self):
-        with patch.object(app_main.Path, "write_bytes", side_effect=PermissionError):
+        with patch.object(Path, "write_bytes", side_effect=PermissionError):
             printed = self.type_in(app_main.main, "nadia de la", "cruz", "n", "4", "n")
         self.assertIn("open in another program", printed)
 

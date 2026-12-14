@@ -1,0 +1,91 @@
+/* Header. */
+.top {
+  background: var(--maroon-top);
+  color: #fff;
+}
+
+.top-in {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: min(1080px, 100% - 40px);
+  min-height: 72px;
+  margin: 0 auto;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  font: 800 1.75rem/1 var(--display);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.brand .sock {
+  transition: rotate 500ms var(--spring);
+  transform-origin: 40% 0;
+}
+
+.brand:hover .sock {
+  rotate: -14deg;
+}
+
+.top nav {
+  display: flex;
+  gap: 4px;
+}
+
+.top nav a {
+  display: flex;
+  align-items: center;
+  padding: 4px 14px 0;
+  border-bottom: 5px solid transparent;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 160ms;
+}
+
+.top nav a:hover {
+  border-color: rgb(255 255 255 / 0.45);
+}
+
+.top nav a.active {
+  border-color: var(--gold);
+}
+
+.top .round {
+  align-self: center;
+}
+
+.top .round:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.top :focus-visible {
+  outline-color: #fff;
+  outline-offset: -4px;
+}
+
+.round {
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 14px;
+  color: inherit;
+  transition: background-color 160ms;
+}
+
+.round:hover {
+  background: var(--quiet);
+}
+
+.round.small {
+  width: 44px;
+  height: 44px;
+  color: var(--ink-2);
+}

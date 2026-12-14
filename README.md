@@ -27,7 +27,7 @@ Your browser opens to http://127.0.0.1:5050/.
 - It only listens on this computer. There is no login, so don't expose it to a network.
 
 ### Make a timesheet
-1. On the home page, click your name. The current pay period and its due date are at the top. If your EMPLID isn't saved yet, the app asks for it once. For another pay period, press **Change** next to your name on the next page and type its number or any date in it, and pick from the list that drops down.
+1. On the home page, click your name. The current pay period and its due date are at the top. If your EMPLID isn't saved yet, the app asks for it once. The next page shows which pay period the timesheet is for. Use the arrows beside it for the one before or after. For any other, press **Change pay period** and type its number or any date in it, or pick from the list that drops down.
 2. Answer **Did anything change?** If you worked your usual hours, press **No** and your timesheet is made.
 
 ![The question "Did anything change?"](docs/screenshots/timesheet.png)

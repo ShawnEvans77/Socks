@@ -1,0 +1,187 @@
+/* Result. */
+.result {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  align-items: center;
+  gap: 24px 64px;
+  padding-top: 48px;
+}
+
+.result > * + * {
+  margin-top: 0;
+}
+
+.result-text > * + * {
+  margin-top: 22px;
+}
+
+.result-text > .lead {
+  margin-top: 10px;
+}
+
+.total-card {
+  position: relative;
+  overflow: hidden;
+  padding: 79px 28px 24px;
+  border-radius: 22px;
+  background: url(../knit.svg) 0 0 repeat-x var(--maroon);
+  box-shadow: 0 7px 0 var(--maroon-deep);
+  color: #fff;
+}
+
+.total-card .sock {
+  position: absolute;
+  right: -8px;
+  bottom: -22px;
+  rotate: -12deg;
+  animation: land 900ms 250ms var(--spring) both;
+}
+
+.total {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.total strong {
+  margin-right: 6px;
+  font: 800 7rem/0.9 var(--display);
+  letter-spacing: -0.05em;
+}
+
+.total-weeks {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.total-weeks span {
+  padding: 4px 14px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.2);
+}
+
+.total-weeks b {
+  margin-left: 8px;
+}
+
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+}
+
+.dates dt {
+  color: var(--ink-2);
+}
+
+.dates dd {
+  font: 750 1.375rem/1.2 var(--display);
+}
+
+.lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lines li {
+  padding: 8px 16px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.lines .is-missed {
+  border: 2px dashed var(--gold-ink);
+  background: var(--cream);
+}
+
+.lines .is-extra {
+  border: 2px solid transparent;
+  background: var(--gold);
+  color: var(--on-gold);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+  margin-top: 10px !important;
+}
+
+.paper {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: var(--float);
+  rotate: 2deg;
+  will-change: translate, rotate;
+  animation: slide 800ms 120ms var(--out) both;
+  transition: rotate 400ms var(--out);
+}
+
+.paper:hover {
+  rotate: 0deg;
+}
+
+/* The same on every theme, because it is a picture of paper. */
+.paper svg {
+  display: block;
+  width: 100%;
+  fill: #000;
+  stroke: none;
+  font-family: Helvetica, Arial, sans-serif;
+}
+
+.paper text {
+  font-variant-numeric: normal !important;
+}
+
+.paper line {
+  stroke: #000;
+}
+
+.paper rect {
+  fill: #fff;
+}
+
+.confetti {
+  position: absolute;
+  z-index: 3;
+  top: 40px;
+  left: 50%;
+  pointer-events: none;
+}
+
+.confetti i {
+  position: absolute;
+  width: 10px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--c);
+  opacity: 0;
+  animation: burst 1.7s var(--out) both;
+}
+
+.confetti i:nth-child(4n + 1) {
+  --c: #f6bd45;
+}
+
+.confetti i:nth-child(4n + 2) {
+  --c: #8a1f42;
+}
+
+.confetti i:nth-child(4n + 3) {
+  --c: #e99ab0;
+}
+
+.confetti i:nth-child(4n) {
+  --c: #2f6f62;
+}
+
+.confetti i {
+  --x: calc((var(--n) - 12.5) * 38px);
+  --y: calc(220px + mod(var(--n) * 97px, 260px));
+  --r: calc(var(--n) * 83deg);
+}

@@ -13,7 +13,7 @@ export function EmployeesPage() {
     <div className="page">
       <title>Employees - Socks</title>
       <header className="page-head">
-        <h1 className="title">Employees</h1>
+        <h1 className="title">employees</h1>
         <Link className="btn go" to="/employees/new"><Icon name="plus" />Add employee</Link>
       </header>
       {data.employees.length ? (

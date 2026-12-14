@@ -5,15 +5,16 @@ import unittest
 from contextlib import closing
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
-# Imported first so the app's import-time tables never touch the real database.
+# Imported first so the app's shared tables never touch the real database.
 from tests.support import SocksDatabase, ValidationError
 
 from pypdf import PdfReader
 
 from src.constants import filenames
 from web import calendar_view, services
-from web.app import create_app
+from web.app import DIST, create_app
 
 TEMPLATE_PDF = Path(filenames.asset_folder) / filenames.pdf_input_folder / filenames.starting_pdf
 # 04/05/2026 is a Sunday.
@@ -198,6 +199,15 @@ class WebAppTests(unittest.TestCase):
         self.assertTrue(self.db_path.exists())
         self.post("/api/timesheets/delete", {"file": "Evans_Timesheet_1.pdf"})
         self.assertFalse((self.output / "Evans_Timesheet_1.pdf").exists())
+
+    def test_built_files_are_sent_with_the_right_type(self):
+        # Windows can have .js registered as plain text, and then the page stays blank.
+        types = {".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".webp": "image/webp"}
+        with patch("mimetypes.guess_type", return_value=("text/plain", None)):
+            for path in (DIST / "assets").iterdir():
+                if path.suffix in types:
+                    with self.client.get(f"/assets/{path.name}") as response:
+                        self.assertEqual(response.mimetype, types[path.suffix])
 
     def test_every_page_address_serves_the_built_app(self):
         for url in ("/", "/employees", "/timesheet?employee=Shawn+Evans", "/nope"):

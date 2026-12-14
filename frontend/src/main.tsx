@@ -51,12 +51,12 @@ function App() {
     <>
       <a className="skip" href="#main">Skip to content</a>
       <header className="top"><div className="top-in">
-        <Link className="brand" to="/"><Sock name="thick" size={40} />Socks</Link>
+        <Link className="brand" to="/"><Sock name="thick" size={40} />socks</Link>
         <nav aria-label="Main">
-          <NavLink to="/" className={pathname === '/' || pathname.startsWith('/timesheet') ? 'active' : ''}>Timesheets</NavLink>
-          <NavLink to="/employees">Employees</NavLink>
-          <NavLink to="/pay-periods">Pay periods</NavLink>
-          <NavLink to="/days-off">Days off</NavLink>
+          <NavLink to="/" className={pathname === '/' || pathname.startsWith('/timesheet') ? 'active' : ''}>timesheets</NavLink>
+          <NavLink to="/employees">employees</NavLink>
+          <NavLink to="/pay-periods">pay periods</NavLink>
+          <NavLink to="/days-off">days off</NavLink>
         </nav>
         <ThemeButton />
       </div></header>

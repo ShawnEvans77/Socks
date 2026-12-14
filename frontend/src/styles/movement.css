@@ -1,0 +1,131 @@
+/* Movement. */
+.page {
+  animation: rise 520ms var(--out) both;
+}
+
+.page.is-still {
+  animation: none;
+}
+
+.pop {
+  animation: pop 420ms var(--spring);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    translate: 0 -10px;
+  }
+}
+
+@keyframes from-left {
+  from {
+    opacity: 0;
+    translate: -24px;
+  }
+}
+
+@keyframes from-right {
+  from {
+    opacity: 0;
+    translate: 24px;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+@keyframes press {
+  40% {
+    scale: 1.06;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hop {
+  40% {
+    translate: 0 -6px;
+  }
+}
+
+@keyframes sway {
+  from {
+    rotate: -5deg;
+  }
+
+  to {
+    rotate: 5deg;
+  }
+}
+
+@keyframes wiggle {
+  25% {
+    rotate: -12deg;
+  }
+
+  60% {
+    rotate: 9deg;
+  }
+}
+
+@keyframes land {
+  from {
+    translate: 0 -260px;
+    rotate: 60deg;
+  }
+}
+
+@keyframes slide {
+  from {
+    opacity: 0;
+    translate: 60px 40px;
+    rotate: 10deg;
+  }
+}
+
+@keyframes burst {
+  0% {
+    opacity: 1;
+    translate: 0 0;
+    rotate: 0deg;
+  }
+
+  70% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    translate: var(--x) var(--y);
+    rotate: var(--r);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .confetti {
+    display: none;
+  }
+}

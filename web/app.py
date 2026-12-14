@@ -14,11 +14,12 @@ from urllib.parse import urlsplit
 from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from src.constants import filenames, guide
+from src.constants import guide
 from src.constants.payroll import DEFAULT_PAY_RATE
 from src.constants.schedule import WEEKDAYS
 from src.objects.pay_table import PayTable
 from src.objects.schedule_table import ScheduleTable
+from src.utils import places
 from src.utils.database import (
     DatabaseError,
     SocksDatabase,
@@ -34,8 +35,18 @@ from src.utils.database import (
 
 from . import calendar_view, services
 
-ROOT = Path(__file__).resolve().parent.parent
 DIST = Path(__file__).resolve().parent / "dist"
+# Named here because looking a type up makes Windows read the whole registry,
+# which is slow and can even call a .js file plain text.
+_FILE_TYPES = {
+    ".html": "text/html",
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".svg": "image/svg+xml",
+    ".webp": "image/webp",
+    ".woff2": "font/woff2",
+    ".pdf": "application/pdf",
+}
 _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 _FIRST_PERIOD = guide.PeriodLength.first_period.value
 _LAST_PERIOD = guide.PeriodLength.last_period.value
@@ -64,6 +75,11 @@ def _text(data: dict, key: str) -> str:
     return " ".join(value.split()) if isinstance(value, str) else ""
 
 
+def _send(folder: Path, file_name: str, **options):
+    file_type = _FILE_TYPES.get(Path(file_name).suffix.lower())
+    return send_from_directory(folder, file_name, mimetype=file_type, **options)
+
+
 def _count(number: int, thing: str) -> str:
     return f"{number} {thing}{'' if number == 1 else 's'}"
 
@@ -76,20 +92,10 @@ def create_app(
 ) -> Flask:
     app = Flask(__name__, static_folder=None)
     app.json.sort_keys = False
-    app.config["DB_PATH"] = str(
-        database_path
-        or ROOT / filenames.asset_folder / filenames.database_folder / filenames.database_name
-    )
-    app.config["TEMPLATE_PDF"] = Path(
-        template_pdf
-        or ROOT / filenames.asset_folder / filenames.pdf_input_folder / filenames.starting_pdf
-    )
-    app.config["OUTPUT_DIR"] = Path(output_dir or ROOT / filenames.output_folder)
-    app.config["STARTER_DB_PATH"] = Path(
-        starter_path
-        or ROOT / filenames.asset_folder / filenames.database_folder
-        / filenames.starter_database_name
-    )
+    app.config["DB_PATH"] = str(database_path or places.database())
+    app.config["TEMPLATE_PDF"] = Path(template_pdf or places.template_pdf())
+    app.config["OUTPUT_DIR"] = Path(output_dir or places.timesheets())
+    app.config["STARTER_DB_PATH"] = Path(starter_path or places.starter_database())
 
     # First run: start from the shipped pay periods and days off.
     create_from_starter(app.config["DB_PATH"], app.config["STARTER_DB_PATH"])
@@ -133,7 +139,7 @@ def create_app(
 
     @app.get("/assets/<path:file_name>")
     def assets(file_name: str):
-        return send_from_directory(DIST / "assets", file_name)
+        return _send(DIST / "assets", file_name)
 
     @app.get("/api/<path:_rest>")
     def no_such_api(_rest: str):
@@ -144,7 +150,7 @@ def create_app(
     def react_app(_page: str = ""):
         if not (DIST / "index.html").is_file():
             abort(500, "The web app isn't built. Run: npm --prefix frontend run build")
-        return send_from_directory(DIST, "index.html")
+        return _send(DIST, "index.html")
 
     # ── Shared pieces ────────────────────────────────────────────────────────
 
@@ -342,7 +348,7 @@ def create_app(
 
         file_name = services.timesheet_file_name(employee.name, number)
         try:
-            pdf = services.generate_timesheet(
+            pdf, marks = services.generate_timesheet(
                 app.config["TEMPLATE_PDF"], employee, number, pay_table, schedule_table, changes,
             )
         except (ValueError, DatabaseError, OSError) as exc:
@@ -370,11 +376,12 @@ def create_app(
             payday=_day_date(pay_table.pay_date_string(number)),
             file=file_name,
             version=int(time.time()),
+            marks=marks,
         )
 
     @app.get("/timesheets/<path:file_name>")
     def timesheet_file(file_name: str):
-        return send_from_directory(
+        return _send(
             app.config["OUTPUT_DIR"], file_name,
             as_attachment=request.args.get("download") == "1", max_age=0,
         )

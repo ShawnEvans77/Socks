@@ -1,0 +1,89 @@
+/* Dialogs and messages. */
+.dialog {
+  width: min(560px, 100% - 32px);
+  padding: 0;
+  border: 0;
+  border-top: 57px solid transparent;
+  border-image: none;
+  border-radius: 22px;
+  background: url(../knit.svg) center 0 / auto repeat-x border-box, linear-gradient(var(--card), var(--card)) padding-box;
+  color: var(--ink);
+  box-shadow: var(--float);
+  animation: pop 320ms var(--spring);
+}
+
+.dialog::backdrop {
+  background: var(--veil);
+}
+
+.dialog-inner {
+  padding: 30px;
+}
+
+.dialog-inner > h2 + * {
+  margin-top: 12px;
+}
+
+.dialog .actions {
+  justify-content: flex-end;
+  margin-top: 26px;
+}
+
+.dialog .actions > .link {
+  margin-right: auto;
+}
+
+.dialog .fields {
+  margin-top: 18px;
+}
+
+.dialog .alert {
+  margin-top: 14px;
+}
+
+body:has(.dock) .toasts {
+  bottom: 124px;
+}
+
+.toasts {
+  position: fixed;
+  z-index: 8;
+  inset: auto 16px 24px;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 8px 8px 8px 22px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--page);
+  box-shadow: var(--float);
+  font-weight: 600;
+  pointer-events: auto;
+  animation: pop 380ms var(--spring);
+}
+
+.toast.is-error {
+  background: var(--error);
+  color: var(--card);
+}
+
+.toast button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.toast :focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
+}

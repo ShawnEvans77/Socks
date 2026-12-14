@@ -42,6 +42,24 @@ class PeriodLength(Enum):
     first_period = FIRST_PAY_PERIOD
     last_period = LAST_PAY_PERIOD
 
-class Tables(Enum):
-    pay_table = pt.PayTable()
-    schedule_table = st.ScheduleTable()
+class LazyTable:
+    """A table that opens the database the first time its ``value`` is read."""
+
+    def __init__(self, load):
+        self._load = load
+        self._value_ = None
+
+    @property
+    def value(self):
+        if self._value_ is None:
+            self._value_ = self._load()
+        return self._value_
+
+    def forget(self):
+        """Load it again from the database the next time it is read."""
+        self._value_ = None
+
+class Tables:
+    """The terminal app's tables. The web app never touches these."""
+    pay_table = LazyTable(pt.PayTable)
+    schedule_table = LazyTable(st.ScheduleTable)

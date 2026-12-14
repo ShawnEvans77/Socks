@@ -1,0 +1,43 @@
+/* Every colour in the app is a token here.
+   Maroon is worked, and the one main action. Gold is anything that changed. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f0e2e7, #191317);
+  --card: light-dark(#fffafb, #251c21);
+  --quiet: light-dark(#f6eaee, #31252b);
+  --line: light-dark(#dfcad2, #43333b);
+  --edge: light-dark(#91777f, #8d7680);
+  --ink: light-dark(#2a151d, #f6ecef);
+  --ink-2: light-dark(#654c55, #c1abb4);
+  --maroon: light-dark(#8a2447, #a83a62);
+  --maroon-deep: light-dark(#5f1430, #742043);
+  --maroon-ink: light-dark(#8a2447, #f39ab5);
+  --blush: light-dark(#f7d9e2, #452530);
+  --on-maroon: #ffffff;
+  --rope: light-dark(#7a5a45, #a08670);
+  --maroon-top: light-dark(#8a2447, #5f1430);
+  --gold: light-dark(#f2b233, #e7a92e);
+  --gold-deep: light-dark(#c98609, #a9740f);
+  --gold-ink: light-dark(#704800, #f3c766);
+  --cream: light-dark(#ffedc2, #3b2d15);
+  --on-gold: #2c1a00;
+  --error: light-dark(#b3261e, #ffa08f);
+  --error-soft: light-dark(#fde3df, #40201b);
+  --focus: light-dark(#2456d6, #9ab6ff);
+  --veil: rgb(40 12 22 / 0.5);
+  /* Things you can press stand on a solid edge and sink when pressed. */
+  --stand: 0 5px 0 var(--line);
+  --float: 0 10px 30px rgb(50 10 25 / 0.22);
+  --display: 'Bricolage Grotesque Variable', 'Bahnschrift', system-ui, sans-serif;
+  --body: 'Figtree Variable', 'Segoe UI', system-ui, sans-serif;
+  --spring: cubic-bezier(0.22, 1.2, 0.36, 1);
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

@@ -1,4 +1,3 @@
-from ..constants import filenames
 from ..constants.payroll import (
     DEFAULT_BUDGET,
     DEFAULT_PAY_RATE,
@@ -16,10 +15,27 @@ import re
 import shutil
 import sqlite3
 
+from . import places
+
 
 DATE_FORMAT = "%m/%d/%Y"
 YEAR_PATTERN = r"(19|20)\d\d"
 TIME_PATTERN = r"(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(AM|PM)"
+
+PAYROLL_SCHEDULE_SQL = """
+    CREATE TABLE payroll_schedule(
+        pay_period TEXT NOT NULL UNIQUE,
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        due_date TEXT NOT NULL DEFAULT '',
+        pay_date TEXT NOT NULL DEFAULT ''
+    )
+"""
+DAYS_OFF_SQL = """
+    CREATE TABLE days_off(
+        invalid_dates TEXT NOT NULL UNIQUE
+    )
+"""
 
 
 class DatabaseError(Exception):
@@ -57,11 +73,11 @@ class Employee:
 
 
 def default_database_path() -> str:
-    return str(Path(filenames.asset_folder) / filenames.database_folder / filenames.database_name)
+    return str(places.database())
 
 
 def starter_database_path() -> str:
-    return str(Path(filenames.asset_folder) / filenames.database_folder / filenames.starter_database_name)
+    return str(places.starter_database())
 
 
 def create_from_starter(path: str | Path, starter: str | Path) -> bool:
@@ -396,26 +412,24 @@ class SocksDatabase:
                     seen_dates.add(date)
                     unique_invalid.append((date,))
 
+            # Usually nothing needs fixing, and then the file is left alone.
+            table_sql = dict(cur.execute("SELECT name, sql FROM sqlite_master WHERE type='table'"))
+            if (
+                [row[1:] for row in pay_rows] == list(unique_pay.values())
+                and [row[1:] for row in invalid_rows] == unique_invalid
+                and all(
+                    table_sql[name].split() == sql.split()
+                    for name, sql in (
+                        ("payroll_schedule", PAYROLL_SCHEDULE_SQL), ("days_off", DAYS_OFF_SQL),
+                    )
+                )
+            ):
+                return
+
             cur.execute("DROP TABLE payroll_schedule")
             cur.execute("DROP TABLE days_off")
-            cur.execute(
-                """
-                CREATE TABLE payroll_schedule(
-                    pay_period TEXT NOT NULL UNIQUE,
-                    start_date TEXT NOT NULL,
-                    end_date TEXT NOT NULL,
-                    due_date TEXT NOT NULL DEFAULT '',
-                    pay_date TEXT NOT NULL DEFAULT ''
-                )
-                """
-            )
-            cur.execute(
-                """
-                CREATE TABLE days_off(
-                    invalid_dates TEXT NOT NULL UNIQUE
-                )
-                """
-            )
+            cur.execute(PAYROLL_SCHEDULE_SQL)
+            cur.execute(DAYS_OFF_SQL)
             cur.executemany(
                 """
                 INSERT INTO payroll_schedule(pay_period,start_date,end_date,due_date,pay_date)

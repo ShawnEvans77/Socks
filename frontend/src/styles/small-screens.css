@@ -1,0 +1,298 @@
+/* Smaller screens. */
+@media (max-width: 1119px) {
+  .hanging span + span {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .period-bar {
+    flex-wrap: wrap;
+    gap: 12px 8px;
+    padding: 14px;
+  }
+
+  .period-shown {
+    flex: 1;
+  }
+
+  .period-bar .btn {
+    width: 100%;
+  }
+
+  .result {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .paper {
+    display: none;
+  }
+
+  .days-off {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hours {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hours .hours-fields {
+    grid-row: auto;
+  }
+
+  .hours .said {
+    margin-top: 10px;
+  }
+}
+
+@media (max-width: 720px) {
+  .top-in {
+    flex-wrap: wrap;
+    width: calc(100% - 24px);
+    min-height: 0;
+    padding-top: 6px;
+  }
+
+  .top nav {
+    order: 3;
+    justify-content: space-between;
+    width: 100%;
+    gap: 0;
+  }
+
+  .top nav a {
+    min-height: 46px;
+    padding: 4px 5px 0;
+    font-size: 1rem;
+  }
+
+  .page {
+    width: calc(100% - 32px);
+    padding-top: 32px;
+  }
+
+  .card {
+    padding: 18px;
+  }
+
+  .choices {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .choice {
+    min-height: 200px;
+    padding: 20px 22px;
+  }
+
+  .choice strong {
+    font-size: 4rem;
+  }
+
+  .who {
+    max-width: calc(100% - 96px);
+  }
+
+  .hanging {
+    right: 0;
+  }
+
+  .hanging .sock {
+    width: 92px;
+    height: 92px;
+  }
+
+  .hero > .display,
+  .ask > .display,
+  .ask form > .display {
+    max-width: calc(100% - 70px);
+  }
+
+  .ask .tiles {
+    padding: 10px;
+  }
+
+  .tiles {
+    gap: 5px;
+  }
+
+  .tile {
+    min-height: 74px;
+    border-radius: 11px;
+  }
+
+  .tile-date {
+    font-size: 1.375rem;
+  }
+
+  .tile-month {
+    top: -12px;
+    left: -4px;
+    padding: 0 4px;
+  }
+
+  .tile-state {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .is-week .tile {
+    min-height: 60px;
+  }
+
+  .is-week .tile-name {
+    font-size: 1.0625rem;
+  }
+
+  .day-row,
+  .week-row {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    padding: 14px 14px 18px 18px;
+  }
+
+  .week-row {
+    padding-inline: 0;
+  }
+
+  .day-row > :not(header),
+  .week-row > .hours {
+    grid-column: 1 / -1;
+  }
+
+  .day-row > header > .round,
+  .week-row > .round {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 0;
+  }
+
+  .day-row h2,
+  .week-row h3 {
+    padding-top: 9px;
+  }
+
+  .shift {
+    width: 100%;
+  }
+
+  .shift label {
+    flex: 1;
+  }
+
+  .time {
+    width: 100%;
+  }
+
+  .dock {
+    bottom: 10px;
+    gap: 8px;
+  }
+
+  .dock .btn {
+    padding-inline: 16px;
+    line-height: 1.2;
+  }
+
+  .dock-total {
+    white-space: normal;
+    line-height: 1.1;
+  }
+
+  .dock-total strong {
+    font-size: 1.75rem;
+  }
+
+  .ask > .period-bar {
+    max-width: none;
+    margin-top: 40px;
+  }
+
+  .period-shown strong {
+    font-size: 1.25rem;
+  }
+
+  .period-menu li {
+    grid-template-columns: 40px minmax(0, 1fr);
+    padding-inline: 10px;
+  }
+
+  .period-menu span {
+    grid-column: 2;
+  }
+
+  .period-entry .btn {
+    padding-inline: 16px;
+  }
+
+  .emplid {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .emplid .btn {
+    margin-top: 4px;
+  }
+
+  .badge.is-big {
+    width: 92px;
+    height: 92px;
+  }
+
+  .badge.is-big .sock {
+    width: 70px;
+    height: 70px;
+  }
+
+  .employee-head {
+    gap: 16px;
+  }
+
+  .total strong {
+    font-size: 5rem;
+  }
+
+  .total-card .sock {
+    width: 110px;
+    height: 110px;
+  }
+
+  .calendar {
+    gap: 4px;
+  }
+
+  .date {
+    min-height: 48px;
+    border-radius: 11px;
+    font-size: 1.125rem;
+  }
+
+  .period-row > strong {
+    flex: 1 1 60%;
+  }
+
+  .saved .rows {
+    padding-inline: 20px;
+  }
+
+  .row-actions {
+    margin-left: 0;
+  }
+
+  .period-row .row-actions {
+    margin-left: auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .tile[aria-pressed='true'],
+  .tile.is-worked,
+  .week .on,
+  .date[aria-pressed='true'],
+  .pick[aria-pressed='true'] {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+}

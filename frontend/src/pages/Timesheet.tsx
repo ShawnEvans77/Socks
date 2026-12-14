@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError, fromIso, post, useData, type Day, type Made, type Period, type Refusal, type Sheet } from '../api'
 import { DayTile, Hours, isBlank, isReady, sameLabel, type Look } from '../days'
+import { preloadPaper } from '../Paper'
+import { PeriodBar, useStepped } from '../PeriodBar'
 import { PeriodBox } from '../PeriodBox'
 import { HangingSocks } from '../Sock'
 import { addHours, readDay, sayHours, toHours, type Times } from '../time'
@@ -24,15 +26,20 @@ interface Draft {
 
 const draftKey = (name: string, period: number) => `socks ${name}, ${period}`
 
-export const clearDraft = (name: string, period: number) => sessionStorage.removeItem(draftKey(name, period))
+// Kept apart from the answers, so changing the pay period doesn't ask for it again.
+const emplidKey = (name: string) => `socks ${name}, EMPLID`
+
+export function clearDraft(name: string, period: number) {
+  sessionStorage.removeItem(draftKey(name, period))
+  sessionStorage.removeItem(emplidKey(name))
+}
 
 function loadDraft(sheet: Sheet, period: number): Draft {
-  const draft: Draft = { emplid: '', answers: {} }
+  const draft: Draft = { emplid: sessionStorage.getItem(emplidKey(sheet.employee.name)) ?? '', answers: {} }
   try {
-    const saved = JSON.parse(sessionStorage.getItem(draftKey(sheet.employee.name, period)) ?? 'null') as Draft | null
+    const saved = JSON.parse(sessionStorage.getItem(draftKey(sheet.employee.name, period)) ?? 'null') as Draft['answers'] | null
     if (!saved) return draft
-    draft.emplid = saved.emplid
-    for (const [n, answer] of Object.entries(saved.answers)) {
+    for (const [n, answer] of Object.entries(saved)) {
       // The schedule can have changed since. Keep only answers that still fit.
       const day = sheet.days[Number(n)]!
       const fits = day.rest === 'worked'
@@ -47,10 +54,12 @@ function loadDraft(sheet: Sheet, period: number): Draft {
 // ── Page ──
 
 export function TimesheetPage() {
+  preloadPaper()
   const [params] = useSearchParams()
   const name = params.get('employee') ?? ''
   const period = params.get('period') ?? ''
-  const { data, error } = useData<Sheet>(`/api/timesheet?${new URLSearchParams({ employee: name, period })}`)
+  // The last period stays on screen while the next one loads, so the arrows don't blink.
+  const { data, error } = useData<Sheet>(`/api/timesheet?${new URLSearchParams({ employee: name, period })}`, true)
   if (error) return <Trouble error={error} />
   if (!data) return <Loading />
   if (!data.period || params.get('step') === 'period') return <PickPeriod sheet={data} />
@@ -103,12 +112,14 @@ function Questions({ sheet, period }: { sheet: Sheet; period: Period }) {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    sessionStorage.setItem(draftKey(employee.name, period.number), JSON.stringify(draft))
+    sessionStorage.setItem(draftKey(employee.name, period.number), JSON.stringify(draft.answers))
+    sessionStorage.setItem(emplidKey(employee.name), draft.emplid)
   }, [draft, employee.name, period.number])
 
   const url = (step = '') => `/timesheet?${new URLSearchParams({
     employee: employee.name, period: String(period.number), ...(step && { step }),
   })}`
+  const stepped = useStepped()
   const asksEmplid = !employee.emplid
   const asked = params.get('step')
   // Nothing comes before a missing EMPLID.
@@ -146,9 +157,17 @@ function Questions({ sheet, period }: { sheet: Sheet; period: Period }) {
   )
 
   return (
-    <section className={`page ask${step === 'days' ? ' is-wide' : ''}`} key={step}>
+    <section className={`page ask${stepped ? ' is-still' : ''}`} key={step}>
       <title>{`${employee.name}, ${period.range} - Socks`}</title>
-      <Who name={employee.name} period={period} onChange={url('period')} />
+      {step === 'change' ? (
+        <>
+          <Who name={employee.name} />
+          <PeriodBar
+            choices={sheet.choices.all.length ? sheet.choices.all : sheet.choices.near} number={period.number} listUrl={url('period')}
+            to={(number) => `/timesheet?${new URLSearchParams({ employee: employee.name, period: String(number) })}`}
+          />
+        </>
+      ) : <Who name={employee.name} period={period} onChange={url('period')} />}
 
       {step === 'emplid' && (
         <AskEmplid
@@ -167,12 +186,12 @@ function Questions({ sheet, period }: { sheet: Sheet; period: Period }) {
           {trouble}
           <div className="choices">
             <button type="button" className="choice is-no" disabled={busy} onClick={() => send('none')}>
-              <strong>No</strong>
+              <strong>no</strong>
               <span>Make my timesheet</span>
               <i>{busy ? <Dots /> : <Icon name="arrow" />}</i>
             </button>
             <Link className="choice is-yes" to={url('days')}>
-              <strong>Yes</strong>
+              <strong>yes</strong>
               <span>Something changed</span>
               <i><Icon name="arrow" /></i>
             </Link>

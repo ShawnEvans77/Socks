@@ -65,6 +65,34 @@ class DatabaseFeatureTests(unittest.TestCase):
         legacy_db.ensure_schema()  # Running the migration again changes nothing.
         self.assertEqual(legacy_db.list_employees()[0].pay_rate, "19.12")
 
+    def test_schema_check_leaves_a_healthy_database_alone(self):
+        self.db.create_pay_period("1", "04/05/2026", "04/20/2026", "04/30/2026")
+        self.db.create_invalid_date("05/25/2026")
+        before = Path(self.db.path).read_bytes()
+        self.db.ensure_schema()
+        self.assertEqual(Path(self.db.path).read_bytes(), before)
+
+    def test_schema_check_still_repairs_old_tables(self):
+        con = sqlite3.connect(self.db.path)
+        try:
+            con.executescript("""
+                DROP TABLE payroll_schedule;
+                CREATE TABLE payroll_schedule(
+                    pay_period TEXT, start_date TEXT, end_date TEXT, due_date TEXT, pay_date TEXT);
+                INSERT INTO payroll_schedule VALUES
+                    ('2', '2026-04-19', '2026-05-02', '', ''), ('1', '04/05/2026', '04/18/2026', '', ''),
+                    ('1', '04/05/2026', '04/18/2026', '', '');
+            """)
+        finally:
+            con.close()
+        self.db.ensure_schema()
+        self.assertEqual(
+            [(period.pay_period, period.start_date) for period in self.db.list_pay_periods()],
+            [("1", "04/05/2026"), ("2", "04/19/2026")],
+        )
+        with self.assertRaises(DuplicateError):
+            self.db.create_pay_period("1", "06/01/2026", "06/20/2026", "06/30/2026")
+
     def test_employee_pay_rate_is_persisted_normalized_and_validated(self):
         self.db.create_employee("Shawn Evans", weekly_schedule(), "90000001", 54, "$20.5")
         self.assertEqual(self.db.list_employees()[0].pay_rate, "20.50")

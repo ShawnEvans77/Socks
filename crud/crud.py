@@ -69,14 +69,19 @@ def menu() -> None:
     print()
 
 
-def main() -> None:
+def main() -> bool:
+    """Run the menu. True when the user typed exit(), which quits everything."""
+    quit_all = True
     commands = wrapper.Wrapper()
     menu()
 
     while True:
         try:
             choice = input(c("  ▶ Selection: ", Color.CYAN)).strip().lower()
-            if choice in ("q", "exit()"):
+            if choice == "q":
+                quit_all = False
+                break
+            if choice == "exit()":
                 raise QuitApp
             if choice == "m":
                 menu()
@@ -93,6 +98,7 @@ def main() -> None:
             break
 
     print(f"\n  {c('🧦  Goodbye!', Color.CYAN, Color.BOLD)}\n")
+    return quit_all
 
 
 if __name__ == "__main__":

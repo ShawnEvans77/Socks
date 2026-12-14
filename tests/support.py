@@ -13,8 +13,8 @@ from src.utils.database import (
 )
 
 
-# The application constructs its tables during import. Keep that eager setup
-# inside a temporary asset directory so tests never touch the user's database.
+# The shared tables open the database the first time they are read. Read them here,
+# inside a temporary asset directory, so tests never touch the user's database.
 _test_assets = tempfile.TemporaryDirectory(prefix="socks-feature-tests-")
 (Path(_test_assets.name) / filenames.database_folder).mkdir(parents=True)
 _real_asset_folder = filenames.asset_folder
@@ -27,6 +27,8 @@ try:
     from src.objects.schedule_table import ScheduleTable
     from src.objects.sheet_writer import SheetWriter
     from src.utils import wrapper as wrapper_module
+
+    guide.Tables.pay_table.value, guide.Tables.schedule_table.value
 finally:
     filenames.asset_folder = _real_asset_folder
 

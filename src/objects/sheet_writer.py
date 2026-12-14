@@ -1,6 +1,7 @@
-from ..constants import guide, filenames
+from ..constants import guide
 from ..constants.schedule import DAYS_PER_WEEK, weekday_index
 from ..objects import clock
+from ..utils import places
 from ..utils.database import (
     ValidationError,
     format_pay_rate,
@@ -8,9 +9,93 @@ from ..utils.database import (
     normalize_weekday_segments,
     parse_time,
 )
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
-from pypdf import PdfReader, PdfWriter
+import re
+
+# pypdf and reportlab are slow to import, so they load with the first timesheet
+# (or ahead of it, with warm_up) instead of holding up the start of the app.
+
+
+@lru_cache(maxsize=2)
+def _unpacked_template(path: str, _modified: int) -> bytes:
+    """The template without its compressed object streams.
+
+    pypdf takes about three times as long to open the packed original, so it is
+    unpacked once and every later timesheet starts from this copy.
+    """
+    from pypdf import PdfWriter
+
+    buffer = BytesIO()
+    PdfWriter(path).write(buffer)
+    return buffer.getvalue()
+
+
+def _open_template(path: str):
+    from pypdf import PdfWriter
+
+    return PdfWriter(BytesIO(_unpacked_template(path, Path(path).stat().st_mtime_ns)))
+
+
+def warm_up(template: str) -> None:
+    """Do the slow one-time work before the first timesheet needs it."""
+    import reportlab.pdfgen.canvas  # noqa: F401
+
+    _unpacked_template(template, Path(template).stat().st_mtime_ns)
+
+
+class _Marks:
+    """Stands in for a reportlab canvas and notes down what gets drawn.
+
+    Takes only the calls SheetWriter makes. Positions are PDF points from the
+    bottom left, the same as in the timesheet.
+    """
+
+    def __init__(self):
+        self.items = []
+        self.font, self.size, self.line_width = "", 0.0, 1.0
+
+    def setFont(self, font, size):
+        self.font, self.size = font, size
+
+    def setLineWidth(self, width):
+        self.line_width = width
+
+    def setFillColorRGB(self, *_color):
+        pass
+
+    def setStrokeColorRGB(self, *_color):
+        pass
+
+    def _text(self, x, y, text, anchor):
+        self.items.append({
+            "kind": "text", "x": round(x, 2), "y": round(y, 2), "text": text,
+            "size": self.size, "bold": self.font.endswith("Bold"), "anchor": anchor,
+        })
+
+    def drawString(self, x, y, text):
+        self._text(x, y, text, "start")
+
+    def drawCentredString(self, x, y, text):
+        self._text(x, y, text, "middle")
+
+    def drawRightString(self, x, y, text):
+        self._text(x, y, text, "end")
+
+    def line(self, x1, y1, x2, y2):
+        self.items.append({
+            "kind": "line", "x1": round(x1, 2), "y1": round(y1, 2),
+            "x2": round(x2, 2), "y2": round(y2, 2), "width": self.line_width,
+        })
+
+    def rect(self, x, y, width, height, **_paint):
+        """Always a white box that clears the line behind a split-shift time."""
+        self.items.append({
+            "kind": "clear", "x": round(x, 2), "y": round(y, 2),
+            "width": round(width, 2), "height": round(height, 2),
+        })
+
 
 class SheetWriter:
     """Populate and flatten the employee timesheet PDF."""
@@ -21,8 +106,14 @@ class SheetWriter:
     ):
         self.pay_table = pay_table or guide.Tables.pay_table.value
         self.schedule_table = schedule_table or guide.Tables.schedule_table.value
-        self.writer = PdfWriter(input_file_name)
+        self.writer = _open_template(input_file_name)
         self.page = self.writer.pages[0]
+        # Looked up once here, because the form has over 150 fields.
+        self.widgets = {
+            str(widget["/T"]): widget
+            for widget in (annotation.get_object() for annotation in self.page.get("/Annots", []))
+            if widget.get("/Subtype") == "/Widget"
+        }
         self.last_name = last_name
         self.first_name = first_name
         self.name = first_name + " " + last_name
@@ -47,40 +138,54 @@ class SheetWriter:
         self.write_hours()
         self.write_ca_checkbox()
         self.flatten_form()
-        self.write_split_shift_overlays()
-        self.write_emplid()
-        self.write_prepared_by()
 
     def write_ca_checkbox(self):
         """Select the College Assistant checkbox in the template."""
-        self.writer.update_page_form_field_values(
-            self.page,
-            {guide.Indices.ca_checkbox_name.value: "/1"},
-            auto_regenerate=False,
+        from pypdf.generic import NameObject
+
+        checkbox = self._widget(guide.Indices.ca_checkbox_name.value)
+        checkbox[NameObject("/V")] = checkbox[NameObject("/AS")] = NameObject("/1")
+
+    def _layers(self):
+        return (
+            self.draw_fields, self.draw_split_shifts, self.draw_emplid, self.draw_prepared_by,
         )
 
+    def marks(self) -> list[dict]:
+        """Everything drawn on the form, for showing the timesheet without a PDF viewer."""
+        marks = _Marks()
+        for draw in self._layers():
+            draw(marks)
+        return marks.items
+
     def flatten_form(self):
-        """Paint all field appearances into the page and remove editable widgets."""
-        import re
+        """Paint everything into the page as one layer and remove editable widgets."""
+        from pypdf import PdfReader
         from pypdf.generic import NameObject
-        from reportlab.pdfbase import pdfmetrics
         from reportlab.pdfgen import canvas
 
-        width = float(self.page.mediabox.width)
-        height = float(self.page.mediabox.height)
         overlay_buffer = BytesIO()
-        overlay_canvas = canvas.Canvas(overlay_buffer, pagesize=(width, height))
-        overlay_canvas.setFillColorRGB(0, 0, 0)
-        ca_rect = None
+        overlay_canvas = canvas.Canvas(
+            overlay_buffer,
+            pagesize=(float(self.page.mediabox.width), float(self.page.mediabox.height)),
+        )
+        for draw in self._layers():
+            overlay_canvas.saveState()
+            overlay_canvas.setFillColorRGB(0, 0, 0)
+            draw(overlay_canvas)
+            overlay_canvas.restoreState()
+        overlay_canvas.save()
+        overlay_buffer.seek(0)
+        self.page.merge_page(PdfReader(overlay_buffer).pages[0])
 
-        for annotation in self.page.get("/Annots", []):
-            widget = annotation.get_object()
-            if widget.get("/Subtype") != "/Widget":
-                continue
+        self.writer.remove_annotations(subtypes="/Widget")
+        self.writer.root_object.pop(NameObject("/AcroForm"), None)
 
-            if widget.get("/T") == "CheckBox1[0]":
-                ca_rect = tuple(float(value) for value in widget["/Rect"])
-                continue
+    def draw_fields(self, overlay_canvas):
+        """Draw the text of every filled field, and the X in the CA checkbox."""
+        from reportlab.pdfbase import pdfmetrics
+
+        for widget in self.widgets.values():
             if widget.get("/FT") != "/Tx":
                 continue
 
@@ -111,29 +216,16 @@ class SheetWriter:
             else:
                 overlay_canvas.drawString(x0 + 2, baseline, text)
 
-        if ca_rect is None:
-            raise ValueError("CA checkbox was not found in the PDF template.")
-        x0, y0, x1, y1 = ca_rect
+        x0, y0, x1, y1 = self._field_rect(guide.Indices.ca_checkbox_name.value)
         overlay_canvas.setLineWidth(0.8)
         overlay_canvas.line(x0 + 2, y0 + 2, x1 - 2, y1 - 2)
         overlay_canvas.line(x0 + 2, y1 - 2, x1 - 2, y0 + 2)
-        overlay_canvas.save()
-        overlay_buffer.seek(0)
-        self.page.merge_page(PdfReader(overlay_buffer).pages[0])
 
-        self.writer.remove_annotations(subtypes="/Widget")
-        self.writer.root_object.pop(NameObject("/AcroForm"), None)
-
-    def write_emplid(self):
+    def draw_emplid(self, overlay_canvas):
         """Draw the required EMPLID over its printed line on the form."""
 
         from reportlab.pdfbase.pdfmetrics import stringWidth
-        from reportlab.pdfgen import canvas
 
-        width = float(self.page.mediabox.width)
-        height = float(self.page.mediabox.height)
-        overlay_buffer = BytesIO()
-        overlay_canvas = canvas.Canvas(overlay_buffer, pagesize=(width, height))
         font_name = "Helvetica"
         font_size = 10
         line_left = 172
@@ -142,34 +234,19 @@ class SheetWriter:
         text_x = line_left + max(0, (line_width - text_width) / 2)
 
         overlay_canvas.setFont(font_name, font_size)
-        overlay_canvas.setFillColorRGB(0, 0, 0)
         overlay_canvas.drawString(text_x, 554.5, self.emplid)
-        overlay_canvas.save()
 
-        overlay_buffer.seek(0)
-        self.page.merge_page(PdfReader(overlay_buffer).pages[0])
-
-    def write_prepared_by(self):
+    def draw_prepared_by(self, overlay_canvas):
         """Print the employee's full name on the Prepared by line."""
         from reportlab.pdfbase.pdfmetrics import stringWidth
-        from reportlab.pdfgen import canvas
 
-        width = float(self.page.mediabox.width)
-        height = float(self.page.mediabox.height)
         name = f"{self.first_name.capitalize()} {self.last_name.capitalize()}"
         line_left, line_width, baseline = 28.8, 155.2, 63.5
         text_width = stringWidth(name, "Helvetica", 10)
-        overlay_buffer = BytesIO()
-        overlay_canvas = canvas.Canvas(overlay_buffer, pagesize=(width, height))
         overlay_canvas.setFont("Helvetica", 10)
-        overlay_canvas.setFillColorRGB(0, 0, 0)
         overlay_canvas.drawString(
             line_left + (line_width - text_width) / 2, baseline, name
         )
-        overlay_canvas.save()
-
-        overlay_buffer.seek(0)
-        self.page.merge_page(PdfReader(overlay_buffer).pages[0])
 
     @staticmethod
     def txt_field(index: int) -> str:
@@ -177,9 +254,16 @@ class SheetWriter:
         return f"topmostSubform[0].Page1[0].TextField1[{index}]"
 
     def update_field(self, field: str, text: str):
-        """Write text into a named PDF form field."""
+        """Write text into a named PDF form field. flatten_form draws it."""
+        from pypdf.generic import NameObject, TextStringObject
 
-        self.writer.update_page_form_field_values(self.page, {field: text})
+        self._widget(field)[NameObject("/V")] = TextStringObject(text)
+
+    def _widget(self, field: str):
+        widget = self.widgets.get(field.rsplit(".", 1)[-1])
+        if widget is None:
+            raise ValueError(f"PDF field {field} was not found.")
+        return widget
 
     def write_last_name(self):
         '''Writes the person's last name to time the time sheet.'''
@@ -312,8 +396,8 @@ class SheetWriter:
             self.update_field(SheetWriter.txt_field(meal_index), "")
             self.split_shift_cells.append(
                 (
-                    self._field_rect(time_in_index),
-                    self._field_rect(time_out_index),
+                    self._field_rect(time_in_field),
+                    self._field_rect(time_out_field),
                     tuple(segments),
                 )
             )
@@ -337,18 +421,8 @@ class SheetWriter:
         for index in guide.Indices.total_hours_index.value:
             self.update_field(SheetWriter.txt_field(index), f"{total_hours:g}")
 
-    def write_split_shift_overlays(self):
+    def draw_split_shifts(self, overlay_canvas):
         """Draw paired times diagonally in the Time In and Time Out cells."""
-        if not self.split_shift_cells:
-            return
-
-        from reportlab.pdfgen import canvas
-
-        width = float(self.page.mediabox.width)
-        height = float(self.page.mediabox.height)
-        overlay_buffer = BytesIO()
-        overlay_canvas = canvas.Canvas(overlay_buffer, pagesize=(width, height))
-        overlay_canvas.setFillColorRGB(0, 0, 0)
         overlay_canvas.setStrokeColorRGB(0, 0, 0)
         overlay_canvas.setLineWidth(0.65)
 
@@ -362,18 +436,8 @@ class SheetWriter:
                 overlay_canvas, time_out_rect, ends
             )
 
-        overlay_canvas.save()
-        overlay_buffer.seek(0)
-        self.page.merge_page(PdfReader(overlay_buffer).pages[0])
-
-    def _field_rect(self, index: int) -> tuple[float, float, float, float]:
-        target = SheetWriter.txt_field(index)
-        leaf_name = target.rsplit(".", 1)[-1]
-        for annotation in self.page.get("/Annots", []):
-            field = annotation.get_object()
-            if field.get("/T") in (target, leaf_name):
-                return tuple(float(value) for value in field["/Rect"])
-        raise ValueError(f"PDF field {target} was not found.")
+    def _field_rect(self, field: str) -> tuple[float, float, float, float]:
+        return tuple(float(value) for value in self._widget(field)["/Rect"])
 
     @staticmethod
     def _draw_diagonal_times(overlay_canvas, rect, times):
@@ -411,7 +475,7 @@ class SheetWriter:
     def output_timesheet(self, output_file_name: str):
         '''Creates a file with the timesheet stored in PDF form.'''
 
-        output_folder = Path(filenames.output_folder)
+        output_folder = places.timesheets()
         output_folder.mkdir(parents=True, exist_ok=True)
         self.set_title(Path(output_file_name).stem)
         self.writer.write(output_folder / output_file_name)
