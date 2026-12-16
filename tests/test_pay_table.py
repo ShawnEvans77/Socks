@@ -27,8 +27,8 @@ class PayTableDateTests(unittest.TestCase):
 
             pay_table = PayTable(database)
 
-        self.assertEqual(pay_table.start_date_string(1), "04/05")
-        self.assertEqual(pay_table.end_date_string(1), "04/18")
+        self.assertEqual(pay_table.start_date_string(1), "04/05/26")
+        self.assertEqual(pay_table.end_date_string(1), "04/18/26")
         self.assertEqual(pay_table.due_date_string(1), "04/20/2026")
         self.assertEqual(pay_table.get_invalid_dates(), [dt.datetime(2026, 4, 8)])
 

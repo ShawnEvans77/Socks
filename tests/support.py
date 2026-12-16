@@ -68,10 +68,10 @@ class FakePayTable:
         return date.strftime("%m/%d")
 
     def start_date_string(self, _pay_period):
-        return self.date_str(self.dates[0])
+        return self.dates[0].strftime("%m/%d/%y")
 
     def end_date_string(self, _pay_period):
-        return self.date_str(self.dates[-1])
+        return self.dates[-1].strftime("%m/%d/%y")
 
     def due_date_string(self, _pay_period):
         return self.due

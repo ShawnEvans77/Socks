@@ -37,6 +37,10 @@ class PayTable:
     def date_str(date: dt.datetime) -> str:
         return date.strftime("%m/%d")
 
+    @staticmethod
+    def dated_str(date: dt.datetime) -> str:
+        return date.strftime("%m/%d/%y")
+
     def get_period_dates(self, pay_period: int) -> list[dt.datetime]:
         return [
             self.date_offset(pay_period, offset)
@@ -53,10 +57,10 @@ class PayTable:
         return self.pay_dict[int(pay_period)][0] + dt.timedelta(days=offset)
 
     def start_date_string(self, pay_period: int) -> str:
-        return self.date_str(self.pay_dict[int(pay_period)][0])
+        return self.dated_str(self.pay_dict[int(pay_period)][0])
 
     def end_date_string(self, pay_period: int) -> str:
-        return self.date_str(self.pay_dict[int(pay_period)][1])
+        return self.dated_str(self.pay_dict[int(pay_period)][1])
 
     def due_date_string(self, pay_period: int) -> str:
         return self.payment_dict[int(pay_period)][0]
