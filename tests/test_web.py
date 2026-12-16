@@ -314,7 +314,8 @@ class WebAppTests(unittest.TestCase):
     def test_normal_schedule_makes_pdf_with_expected_hours(self):
         # Week one loses Wednesday to the closed day: 3 + 3. Week two: 3 + 3 + 3.
         made = self.make()
-        self.assertEqual((made["total"], made["weeks"], made["lines"]), (15, [6, 9], []))
+        self.assertEqual((made["total"], made["weeks"]), (15, [6, 9]))
+        self.assertNotIn("lines", made)
         self.assertEqual(made["file"], "Shawn_Evans_Timesheet_1_2026.pdf")
         text = self.pdf_text()
         for expected in ("90000001", "885-54", "Shawn Evans", "15"):
@@ -335,11 +336,6 @@ class WebAppTests(unittest.TestCase):
         )
         # Week one: Thursday's first two hours, and 4.5 on Saturday.
         self.assertEqual((made["total"], made["weeks"]), (15.5, [6.5, 9]))
-        self.assertEqual(made["lines"], [
-            {"kind": "missed", "text": "You missed Mon, Apr 6"},
-            {"kind": "missed", "text": "You missed Thu, Apr 9, 2:15 PM to 3:15 PM"},
-            {"kind": "extra", "text": "You worked Sat, Apr 11, 9 AM to 1:30 PM"},
-        ])
         self.assertIn("15.5", self.pdf_text())
         # The next timesheet starts clean: nothing is remembered between requests.
         self.assertEqual(self.make()["total"], 15)
@@ -347,7 +343,6 @@ class WebAppTests(unittest.TestCase):
     def test_missing_both_halves_of_a_split_day_is_a_missed_day(self):
         made = self.make({"day": 4, "kind": "part", "skipped": [0, 1]})
         self.assertEqual(made["total"], 12)
-        self.assertEqual(made["lines"], [{"kind": "missed", "text": "You missed Thu, Apr 9"}])
 
     def test_a_closed_day_can_still_be_worked(self):
         made = self.make({"day": 3, "kind": "custom", "times": ["10 AM", "12 PM", "", ""]})

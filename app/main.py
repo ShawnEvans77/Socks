@@ -162,8 +162,6 @@ def _generate(first: str, last: str, pay_period: int) -> str:
     )
     total = console.color(f"{summary.total:g} hours", console.Color.BOLD)
     console.success(f"{total}  ({weeks})")
-    for _, line in services.describe_changes(days):
-        console.info(line)
     return file_name
 
 

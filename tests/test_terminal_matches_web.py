@@ -101,9 +101,6 @@ class SameTimesheetTests(TerminalTestCase):
         ])
         self.assert_same_pdf(web["file"])
         self.assertIn(f"{web['total']:g} hours", printed)
-        self.assertEqual(len(web["lines"]), 4)
-        for line in web["lines"]:
-            self.assertIn(line["text"], printed)
 
     def test_last_day_of_the_period_is_still_current(self):
         with patch.object(

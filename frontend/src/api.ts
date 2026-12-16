@@ -71,7 +71,6 @@ export interface Made {
   period: Period
   total: number
   weeks: number[]
-  lines: { kind: 'missed' | 'extra'; text: string }[]
   payday: string
   file: string
   version: number

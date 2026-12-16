@@ -205,7 +205,6 @@ class Day:
     mode: str = "normal"  # normal, missed or custom
     skipped: set[int] = field(default_factory=set)
     error: str = ""
-    worked: tuple[tuple[str, str], ...] = ()
     hours: float = 0
 
     @property
@@ -339,36 +338,14 @@ def summarize(days: list[Day], changes: Changes) -> Summary:
             changes.extra_days,
         )
         if not worked:
-            day.worked, day.hours = (), 0
+            day.hours = 0
             continue
-        day.worked = tuple(segments)
         day.hours = round(
             sum(Clock(start) - Clock(end) for start, end in segments), 2
         )
         week_totals[day.index // DAYS_PER_WEEK] += day.hours
 
     return Summary(week_totals, sum(week_totals))
-
-
-def describe_changes(days: list[Day]) -> list[tuple[str, str]]:
-    """What was different, as (kind, sentence) pairs for the result page."""
-
-    lines = []
-    missed = [
-        day.name for day in days
-        if day.mode == "missed" or (day.skipped and len(day.skipped) == len(day.scheduled))
-    ]
-    if len(missed) > 3:
-        lines.append(("missed", f"You missed {len(missed)} days"))
-    elif missed:
-        lines.append(("missed", f"You missed {join_days(missed)}"))
-    for day in days:
-        if day.skipped and len(day.skipped) < len(day.scheduled):
-            parts = format_shifts(day.scheduled[number] for number in sorted(day.skipped))
-            lines.append(("missed", f"You missed {day.name}, {parts}"))
-        elif day.mode == "custom":
-            lines.append(("extra", f"You worked {day.name}, {format_shifts(day.worked)}"))
-    return lines
 
 
 def generate_timesheet(

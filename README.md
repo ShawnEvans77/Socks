@@ -66,7 +66,7 @@ You can type times the short way. For example, `9` and `5` become `9 AM` and `5 
 
    ![Picking the days that were different](docs/screenshots/timesheet-changes.png)
 
-5. Press **Make my timesheet**. The next page shows the timesheet, your hours for each week, what changed, when it is due and when you get paid. Press **Download PDF** or **Open PDF** to get the file.
+5. Press **Make my timesheet**. The next page shows the timesheet, your hours for each week, when it is due and when you get paid. Press **Download PDF** or **Open PDF** to get the file.
 
    ![The finished timesheet](docs/screenshots/result.png)
 
@@ -213,9 +213,6 @@ Answer `y` to record missed days, missed shifts, and extra or different hours. T
   ══════════════════════════════════════════════════
 
   ✔  28 hours  (week 1: 11, week 2: 17)
-  ℹ  You missed Fri, Jan 15
-  ℹ  You missed Mon, Jan 11, 1 PM to 5 PM
-  ℹ  You worked Sat, Jan 16, 10 AM to 2 PM
   ✔  Saved  →  Ada_Lovelace_Timesheet_24_2027.pdf
   ℹ  Timesheet is due on 01/25/2027. You will be paid on 02/18/2027.
 ```

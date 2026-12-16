@@ -406,9 +406,6 @@ def create_app(
             period=_period_view(pay_table, number, dt.date.today()),
             total=summary.total,
             weeks=summary.week_totals,
-            lines=[
-                {"kind": kind, "text": text} for kind, text in services.describe_changes(days)
-            ],
             payday=_day_date(pay_table.pay_date_string(number)),
             file=file_name,
             version=int(time.time()),

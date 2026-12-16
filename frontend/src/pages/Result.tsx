@@ -9,7 +9,7 @@ export function ResultPage() {
   const made = useLocation().state as Made | null
   // A result kept from before the preview was drawn here has no marks.
   if (!made?.marks) return <Navigate to="/start" replace />
-  const { employee, period, total, weeks, lines, file, version, payday, marks } = made
+  const { employee, period, total, weeks, file, version, payday, marks } = made
   const pdf = pdfUrl(file, version)
   const again = new URLSearchParams({ employee, period: String(period.number), step: 'days' })
 
@@ -32,12 +32,6 @@ export function ResultPage() {
           {period.due && <div><dt>Due</dt><dd>{period.due}</dd></div>}
           {payday && <div><dt>Payday</dt><dd>{payday}</dd></div>}
         </dl>
-
-        {lines.length > 0 && (
-          <ul className="lines" aria-label="What changed">
-            {lines.map(({ text }) => <li key={text}>{text}</li>)}
-          </ul>
-        )}
 
         <p className="actions">
           <a className="btn go" href={downloadUrl(file)}><Icon name="download" />Download PDF</a>
