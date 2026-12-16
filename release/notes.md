@@ -14,6 +14,10 @@ From 1.4.0 on, Socks shows a gold **update** button when a new version is out. P
 
 From an older version, download the new SocksSetup.exe and open it. Your employees, pay periods and timesheets stay. Then open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add the new dates.
 
+## What's new in 1.6.1
+
+- The box for picking a pay period is empty now, without the example text.
+
 ## What's new in 1.6.0
 
 - A new welcome screen. With no employees yet, pressing **start** flies through the rings into it, and **add employee** takes you straight to adding the first person.
