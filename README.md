@@ -24,11 +24,9 @@ You now have two programs in your Start menu:
 
 If you don't want an installer, download **Socks.zip** from the same page. Unzip the whole folder, then open `Socks.exe` or `SocksCmd.exe` inside it.
 
-### Update or remove
+Socks updates itself after this. See [Updates](#updates).
 
-- When a new version is out, Socks shows a gold **update** button in the header, and the command line menu shows `u`. Press it and Socks updates itself and opens again. The gear next to it shows your version, the latest release and what's new in it, and has a **Check for updates** button. You can also download the new `SocksSetup.exe` and open it. Either way, finish the timesheet you are making first. Your employees, pay periods and timesheets stay.
-- New pay periods and days off that come with an update are not added on their own. Open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add them.
-- To remove Socks, open **Settings > Apps** in Windows, find Socks and uninstall it. Your data and timesheets stay on your computer until you delete them.
+To remove Socks, open **Settings > Apps** in Windows, find Socks and uninstall it. Your data and timesheets stay on your computer until you delete them.
 
 ### Where your files are
 
@@ -94,9 +92,27 @@ Changes only apply to the timesheet you are making. Your saved schedule stays th
 
 If you delete a standard pay period or day off by accident, a **Restore** button appears at the bottom of that page.
 
+### Updates
+
+When a new version is out, a gold **update** button appears in the header. Press it, and Socks downloads the new version, installs it and opens again. Finish the timesheet you are making first. Your employees, pay periods and timesheets stay.
+
+The gear next to it shows your version, the latest release and what's new in it. Press **Check for updates** to ask again right away.
+
+![The gear, with a new version ready](docs/screenshots/gear.png)
+
+Socks only looks for updates when it starts and when you press the gear's button. Without internet, it works as usual and shows no update button. You can also download the new `SocksSetup.exe` from the [latest release](https://github.com/ShawnEvans77/Socks/releases/latest) and open it.
+
+New pay periods and days off that come with an update are not added on their own. Open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add them.
+
 ### Dark mode
 
 Press the moon at the top right to switch to dark colors, and the sun to switch back. Socks remembers your choice. Until you press it, Socks uses the same setting as your computer.
+
+![The employees page in dark mode](docs/screenshots/dark.png)
+
+### The Socks window
+
+The window remembers its size, and whether it was maximized. Opening Socks again brings the open window forward instead of opening a second one. **Open PDF** opens the timesheet in your computer's PDF program.
 
 ## Use the command line program
 
@@ -114,7 +130,7 @@ Open **Socks Command Line** from the Start menu. It shows this menu:
   ▶ Type a number and press Enter:
 ```
 
-When a new version is out, the menu also shows `u  Update to` and the new number. Type `u` to update; Socks Command Line opens again when it is done.
+When a new version is out, the menu also shows `u  Update to` and the new number. Type `u` to update. Socks Command Line opens again when it is done.
 
 The first time, type `2`, then `3`, to add yourself. After that, type `1` to make a timesheet.
 
@@ -296,6 +312,8 @@ This copy keeps its own data, separate from the installed app. Employees, pay pe
 ## What Socks checks
 
 - A shift can't end before it starts, and two shifts on one day can't overlap or run back to back.
+- A time it can't read says which field it is and what was typed, such as *End time "4pmm" isn't a time.* Every wrong field turns red at once, not just the first one.
+- Pay period numbers go from 1 to 26, and a number can't be added twice.
 - Every employee needs an EMPLID before a timesheet can be made. Socks asks for it if it's missing.
 - Each employee has their own hourly pay, department, department number and extension, and all of them are printed on the timesheet.
 - Timesheets are named after the person, the pay period and its year, such as `Ada_Lovelace_Timesheet_24_2027.pdf`. Making the same one again replaces it.
@@ -331,7 +349,7 @@ py release/build.py
 
 To try the built programs, unzip `Socks.zip` and run `py release/smoke_test.py <folder>` with the folder that has `Socks.exe` in it. It adds an employee and makes a timesheet in both programs, and it never touches your own data.
 
-Pushing a version tag such as `v1.3.0` makes GitHub build, test and publish a release. The steps are in [PROGRESS.md](PROGRESS.md).
+Pushing a version tag such as `v1.5.0` makes GitHub build, test and publish a release. The steps are in [PROGRESS.md](PROGRESS.md).
 
 ## Why I made it
 
