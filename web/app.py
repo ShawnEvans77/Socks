@@ -267,15 +267,27 @@ def create_app(
             stillDue=still_due,
         )
 
-    @app.get("/api/update")
-    def update():
-        # Without internet this is just "nothing newer".
-        release = updates.newer()
+    def _update_json(release, reached: bool):
+        released = updates.seen()
         return jsonify(
             current=updates.current(),
             latest=release.version if release else None,
             page=release.page if release else None,
+            released=released.version if released else None,
+            notes=list(released.notes) if released else [],
+            reached=reached,
         )
+
+    @app.get("/api/update")
+    def update():
+        # Without internet this is just "nothing newer".
+        release = updates.newer()
+        return _update_json(release, updates.seen() is not None)
+
+    @app.post("/api/update/check")
+    def check_for_update():
+        latest = updates.check_now()
+        return _update_json(latest if updates.offers(latest) else None, latest is not None)
 
     @app.get("/api/timesheets")
     def timesheets():

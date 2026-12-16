@@ -20,9 +20,23 @@ TEMPLATE_PDF = Path(filenames.asset_folder) / filenames.pdf_input_folder / filen
 DOWNLOAD = "https://github.com/ShawnEvans77/Socks/releases/download/v9.0.0/SocksSetup.exe"
 
 
+NOTES = """Socks makes your timesheet.
+
+## What's new in 9.0.0
+
+- A **gold** button, and `u` in the menu.
+- *Faster* timesheets.
+
+## What's new in 8.0.0
+
+- Older news.
+"""
+
+
 def answer(tag="v9.0.0", url=DOWNLOAD, name="SocksSetup.exe", size=6):
     body = {
         "tag_name": tag,
+        "body": NOTES,
         "html_url": f"https://github.com/ShawnEvans77/Socks/releases/tag/{tag}",
         "assets": [{"name": name, "browser_download_url": url, "size": size}],
     }
@@ -73,6 +87,26 @@ class UpdateTests(unittest.TestCase):
         self.assertIsNone(self.ask(answer(url="https://example.com/SocksSetup.exe"))[0])
         updates.forget()
         self.assertIsNone(self.ask(answer(name="Socks.zip"))[0])
+
+    def test_only_the_latest_version_s_news_is_kept_without_markdown(self):
+        release, _ = self.ask(answer())
+        self.assertEqual(release.notes, ("A gold button, and u in the menu.", "Faster timesheets."))
+        self.assertEqual(updates.whats_new(NOTES, "7.0.0"), ())
+        self.assertEqual(updates.whats_new(None, "9.0.0"), ())
+
+    def test_check_now_asks_again_and_knows_the_latest_even_when_it_is_not_newer(self):
+        self.ask(answer(tag="v1.3.0"))
+        self.assertIsNone(updates.known())
+        with patch.object(updates, "_open", side_effect=[answer()]):
+            self.assertEqual(updates.check_now().version, "9.0.0")
+        self.assertEqual(updates.known().version, "9.0.0")
+        self.assertEqual(updates.seen().version, "9.0.0")
+
+    def test_check_now_offline_keeps_what_was_known(self):
+        self.ask(answer())
+        with patch.object(updates, "_open", side_effect=urllib.error.URLError("offline")):
+            self.assertIsNone(updates.check_now())
+        self.assertEqual(updates.known().version, "9.0.0")
 
     def test_github_is_asked_once_per_start(self):
         _, opened = self.ask(answer())
@@ -192,6 +226,26 @@ class UpdateRouteTests(unittest.TestCase):
             body = self.client.get("/api/update").get_json()
         self.assertIsNone(body["latest"])
         opened.assert_not_called()
+
+    def test_checking_from_source_shows_the_latest_release_but_offers_nothing(self):
+        with patch.object(updates, "_open", side_effect=[answer()]):
+            body = self.client.post("/api/update/check", json={}).get_json()
+        self.assertEqual(body["released"], "9.0.0")
+        self.assertEqual(body["notes"], ["A gold button, and u in the menu.", "Faster timesheets."])
+        self.assertTrue(body["reached"])
+        self.assertIsNone(body["latest"])
+
+    def test_checking_offers_a_newer_release_to_the_programs(self):
+        with patch.dict(os.environ, {"SOCKS_PRETEND_VERSION": "1.0.0"}), \
+                patch.object(updates, "_open", side_effect=[answer()]):
+            body = self.client.post("/api/update/check", json={}).get_json()
+        self.assertEqual((body["current"], body["latest"], body["released"]), ("1.0.0", "9.0.0", "9.0.0"))
+
+    def test_checking_offline_says_github_was_not_reached(self):
+        with patch.object(updates, "_open", side_effect=urllib.error.URLError("offline")):
+            body = self.client.post("/api/update/check", json={}).get_json()
+        self.assertFalse(body["reached"])
+        self.assertIsNone(body["released"])
 
     def test_a_newer_release_is_reported(self):
         with patch.dict(os.environ, {"SOCKS_PRETEND_VERSION": "1.0.0"}), \

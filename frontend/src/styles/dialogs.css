@@ -87,3 +87,54 @@ body:has(.dock) .toasts {
   outline-color: currentColor;
   outline-offset: -4px;
 }
+
+/* The gear's panel: this version, the latest release and what it brought. */
+.versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin-top: 18px !important;
+}
+
+.versions dt {
+  color: var(--ink-2);
+}
+
+.versions dd {
+  font: 750 1.375rem/1.2 var(--display);
+}
+
+.versions .is-new dd {
+  color: var(--gold-ink);
+}
+
+.news {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.news h3 {
+  font: 700 1.0625rem/1.3 var(--display);
+}
+
+.news ul {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.news li::marker {
+  color: var(--gold-deep);
+}
+
+.up-to-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  color: var(--ink-2);
+  font-weight: 600;
+}

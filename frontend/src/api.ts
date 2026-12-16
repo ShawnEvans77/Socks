@@ -105,8 +105,14 @@ export interface PayPeriods {
 /** latest is set only when a newer Socks is out (and GitHub could be reached). */
 export interface Update {
   current: string
+  /** Set only when this copy can update to a newer Socks. */
   latest: string | null
   page: string | null
+  /** The latest release GitHub named, newer or not, and what's new in it. */
+  released: string | null
+  notes: string[]
+  /** Whether GitHub answered. */
+  reached: boolean
 }
 
 /** Anything a refused request can say. Keys in dayErrors are day numbers. */

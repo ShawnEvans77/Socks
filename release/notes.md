@@ -14,6 +14,12 @@ From 1.4.0 on, Socks shows a gold **update** button when a new version is out. P
 
 From an older version, download the new SocksSetup.exe and open it. Your employees, pay periods and timesheets stay. Then open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add the new dates.
 
+## What's new in 1.5.0
+
+- A gear in the header shows your version, the latest release and what's new in it.
+- **Check for updates** in the gear asks again right away, so you don't have to restart Socks to see a new version.
+- Socks Command Line shows `u` the first time its menu opens, not only after you go back to it.
+
 ## What's new in 1.4.0
 
 - Socks can update itself. When a new version is out, a gold **update** button appears in the header, and Socks Command Line shows `u` in its start menu. Without internet, Socks works as before and shows no button.

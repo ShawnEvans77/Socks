@@ -46,6 +46,24 @@ class Release:
     installer: str
     size: int
     page: str
+    # The "What's new" lines for this version, from its release notes.
+    notes: tuple[str, ...] = ()
+
+
+_MARKS = re.compile(r"\*\*|\*|`")
+
+
+def whats_new(body: str, version: str) -> tuple[str, ...]:
+    """The bullet lines under "## What's new in <version>" in release notes, without Markdown."""
+    lines, inside = [], False
+    for line in body.splitlines() if isinstance(body, str) else ():
+        if line.startswith("## "):
+            if inside:
+                break
+            inside = line.strip().casefold() == f"## what's new in {version}".casefold()
+        elif inside and line.startswith("- "):
+            lines.append(_MARKS.sub("", line[2:]).strip())
+    return tuple(lines)
 
 
 def current() -> str:
@@ -66,19 +84,28 @@ def _open(url: str, timeout: float):
     return urllib.request.urlopen(request, timeout=timeout)
 
 
-def _ask(timeout: float) -> Release | None:
+def _is_newer(release: Release | None) -> bool:
+    newest, ours = _number(release.version) if release else None, _number(current())
+    return newest is not None and ours is not None and newest > ours
+
+
+def _fetch(timeout: float) -> Release | None:
+    """The latest published release, newer or not. None when GitHub can't be reached."""
     try:
         with _open(_LATEST, timeout) as response:
             latest = json.load(response)
         version = latest["tag_name"]
-        newest, ours = _number(version), _number(current())
-        if newest is None or ours is None or newest <= ours:
+        if _number(version) is None:
             return None
         for asset in latest["assets"]:
             url = asset["browser_download_url"]
             # Only ever the installer from this project's own releases.
             if asset["name"] == _INSTALLER and isinstance(url, str) and url.startswith(_DOWNLOADS):
-                return Release(version.lstrip("v"), url, int(asset["size"]), str(latest["html_url"]))
+                number = version.lstrip("v")
+                return Release(
+                    number, url, int(asset["size"]), str(latest["html_url"]),
+                    whats_new(latest.get("body") or "", number),
+                )
     except Exception:  # offline, timed out, rate limited, odd answer: nothing newer
         pass
     return None
@@ -87,6 +114,40 @@ def _ask(timeout: float) -> Release | None:
 _lock = threading.Lock()
 _answer: list[Release | None] = []
 _answered = threading.Event()
+# The latest release GitHub named, newer or not, once it has been asked.
+_seen: list[Release] = []
+
+
+def _ask(timeout: float) -> Release | None:
+    latest = _fetch(timeout)
+    if latest is not None:
+        _seen[:] = [latest]
+    return latest if _is_newer(latest) else None
+
+
+def check_now(timeout: float = 8) -> Release | None:
+    """Ask GitHub again, because someone pressed Check for updates. Any copy asks then.
+
+    Returns the latest release, newer or not, or None when GitHub can't be reached.
+    """
+    latest = _fetch(timeout)
+    with _lock:
+        if latest is not None:
+            _seen[:] = [latest]
+            if asks():
+                _answer[:] = [latest if _is_newer(latest) else None]
+                _answered.set()
+    return latest
+
+
+def seen() -> Release | None:
+    """The latest release from the last time GitHub answered, if it has."""
+    return _seen[0] if _seen else None
+
+
+def offers(release: Release | None) -> bool:
+    """Whether this copy can update to it: only the downloaded programs update themselves."""
+    return asks() and _is_newer(release)
 
 
 def newer(timeout: float = 4) -> Release | None:
@@ -137,6 +198,7 @@ def forget() -> None:
     with _lock:
         _answer.clear()
         _answered.clear()
+        _seen.clear()
 
 
 def download(release: Release) -> Path:
