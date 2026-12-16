@@ -5,12 +5,12 @@ import { fromIso } from './api'
 // only ever turns, so the browser moves it without drawing anything again.
 
 /** A point on a circle. 0 degrees is the top, and it goes clockwise. */
-const at = (radius: number, degrees: number) => {
+export const at = (radius: number, degrees: number) => {
   const angle = (degrees - 90) * Math.PI / 180
   return `${(radius * Math.cos(angle)).toFixed(2)} ${(radius * Math.sin(angle)).toFixed(2)}`
 }
 
-const arc = (radius: number, from: number, to: number) =>
+export const arc = (radius: number, from: number, to: number) =>
   `M${at(radius, from)}A${radius} ${radius} 0 ${to - from > 180 ? 1 : 0} 1 ${at(radius, to)}`
 
 interface LongSockProps {
@@ -23,7 +23,7 @@ interface LongSockProps {
 }
 
 /** It starts at the top with its cuff and ends at the toe. */
-function LongSock({ radius, width, length, knit, trim }: LongSockProps) {
+export function LongSock({ radius, width, length, knit, trim }: LongSockProps) {
   const turn = (distance: number) => distance / radius * 180 / Math.PI
   const heel = length - turn(width * 0.55)
   const cuff = width * 0.66
@@ -60,7 +60,7 @@ interface RingProps {
 }
 
 // A ring that turns left is the same ring in a mirror, so the toe always goes first.
-function Ring({ turn, from, left, off = 0, order, children }: RingProps) {
+export function Ring({ turn, from, left, off = 0, order, children }: RingProps) {
   return (
     <div className={`ring${left ? ' is-left' : ''}`} style={{ '--order': order } as CSSProperties}>
       <div className="ring-turn" style={{ animationDuration: `${turn}s` }}>

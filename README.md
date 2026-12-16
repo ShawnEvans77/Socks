@@ -41,7 +41,11 @@ Everything stays on your computer. Socks comes with pay periods and days off, an
 
 ### Add yourself
 
-Open **employees** and press **Add employee**. Type your name, EMPLID, hourly pay, department, department number and extension. Then click the days you work, and type your hours.
+The first time you press **start**, Socks welcomes you. Press **add employee** there, or open **employees** and press **Add employee**.
+
+![The welcome screen, with the add employee button](docs/screenshots/welcome.png)
+
+Type your name, EMPLID, hourly pay, department, department number and extension. Then click the days you work, and type your hours.
 
 You can type times the short way. For example, `9` and `5` become `9 AM` and `5 PM`, and `930`, `2:15p`, `14:00` and `noon` also work. Press **Second shift** if you work two shifts in one day.
 
@@ -120,7 +124,7 @@ Open **Socks Command Line** from the Start menu. It shows this menu:
 
 ```text
   ══════════════════════════════════════════════════
-  SOCKS  1.5.0
+  SOCKS  1.6.0
   ══════════════════════════════════════════════════
   1  Make a timesheet
   2  Employees, pay periods and days off
@@ -349,7 +353,7 @@ py release/build.py
 
 To try the built programs, unzip `Socks.zip` and run `py release/smoke_test.py <folder>` with the folder that has `Socks.exe` in it. It adds an employee and makes a timesheet in both programs, and it never touches your own data.
 
-Pushing a version tag such as `v1.5.0` makes GitHub build, test and publish a release. The steps are in [PROGRESS.md](PROGRESS.md).
+Pushing a version tag such as `v1.6.0` makes GitHub build, test and publish a release. The steps are in [PROGRESS.md](PROGRESS.md).
 
 ## Why I made it
 

@@ -3,6 +3,7 @@ import { useData, type Home } from '../api'
 import { Sock } from '../Sock'
 import { Loading, Trouble } from '../ui'
 import { clearDraft } from './Timesheet'
+import { Welcome } from './Welcome'
 
 const dueWhen = ({ daysLeft, due }: { daysLeft: number | null; due: string }) =>
   daysLeft === 0 ? 'today' : daysLeft === 1 ? 'tomorrow' : due
@@ -15,14 +16,13 @@ export function StartPage() {
   if (!data) return <Loading />
 
   const { employees, period, current, stillDue, hasPeriods } = data
-  if (!employees.length || !hasPeriods) {
+  if (!employees.length) return <Welcome />
+  if (!hasPeriods) {
     return (
       <div className="page start">
         <title>Start - Socks</title>
-        <h1 className="display">{employees.length ? 'no pay periods yet' : 'no employees yet'}</h1>
-        {employees.length
-          ? <Link className="btn go" to="/pay-periods">Add a pay period</Link>
-          : <Link className="btn go" to="/employees/new">Add employee</Link>}
+        <h1 className="display">no pay periods yet</h1>
+        <Link className="btn go" to="/pay-periods">Add a pay period</Link>
       </div>
     )
   }

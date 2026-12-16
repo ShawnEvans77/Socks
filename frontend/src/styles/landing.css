@@ -1,19 +1,20 @@
 /* Landing. It fills what the header leaves, and everything in it is sized from that space. */
-#root:has(.landing) {
+#root:has(.landing, .welcome) {
   display: flex;
   flex-direction: column;
   height: 100dvh;
   min-height: 340px;
 }
 
-main:has(.landing) {
+main:has(.landing, .welcome) {
   flex: 1;
   min-height: 0;
   container-type: size;
   overflow: clip;
 }
 
-.landing {
+.landing,
+.welcome {
   /* Everything here is a sock, so in the dark it is as bright as one. */
   --maroon: light-dark(#8a2447, #b52f5c);
   --maroon-deep: light-dark(#5f1430, #6b1835);
@@ -22,6 +23,9 @@ main:has(.landing) {
   --rose: light-dark(color-mix(in oklab, var(--maroon-ink) 45%, var(--page)), var(--wool-wine));
   --far: light-dark(color-mix(in oklab, var(--maroon-ink) 9%, var(--page)), #321725);
   --far-trim: light-dark(color-mix(in oklab, var(--maroon-ink) 15%, var(--page)), #3d1e2d);
+}
+
+.landing {
   --size: min(92cqw, 67cqh);
 
   display: flex;
@@ -270,7 +274,6 @@ rect.gap {
 
 .band .band-stripes {
   stroke: var(--gold);
-  stroke-dasharray: 0 11 2 3 2 64 2 3 2 11;
 }
 
 .band text {
@@ -290,4 +293,52 @@ rect.gap {
 
 .band:active .band-face {
   translate: 0 8px;
+}
+
+/* Start with nobody added yet: everything flies past, and the welcome's rings come in behind. */
+.is-leaving .orbit {
+  animation: fly-past 640ms cubic-bezier(0.5, 0, 0.75, 0) forwards;
+}
+
+.is-leaving .logo h1 {
+  animation: fly-past 460ms cubic-bezier(0.5, 0, 0.75, 0) forwards;
+}
+
+/* As specific as the hop it replaces, which is still running under the pointer. */
+.landing.is-leaving .logo > .logo-sock {
+  animation: leap 520ms cubic-bezier(0.3, 0, 0.7, 0.2) forwards;
+}
+
+.is-leaving :is(.band, .landing-period > *) {
+  animation: sink 320ms ease-in forwards;
+}
+
+@keyframes fly-past {
+  40% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    scale: 2.4;
+  }
+}
+
+@keyframes leap {
+  20% {
+    transform: scale(1.12, 0.85);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-170%) rotate(-28deg);
+  }
+}
+
+@keyframes sink {
+  to {
+    opacity: 0;
+    translate: 0 28px;
+    scale: 0.92;
+  }
 }

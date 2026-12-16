@@ -22,6 +22,8 @@ type Key = 'first' | 'last' | 'emplid' | 'payRate' | 'department' | 'deptNumber'
 
 function Form({ employee, defaults }: Employees & { employee?: Employee }) {
   const navigate = useNavigate()
+  // The welcome sends the first person here, and they go on to start after.
+  const after = useSearchParams()[0].get('then') === 'start' ? '/start' : '/employees'
   const { say, confirm } = useTalk()
   const [values, setValues] = useState<Record<Key, string>>({
     first: employee?.first ?? '',
@@ -83,7 +85,7 @@ function Form({ employee, defaults }: Employees & { employee?: Employee }) {
         schedule: days.map((day) => (day.picked ? readDay(day.times).shown : NO_TIMES)),
       })
       say(message)
-      navigate('/employees')
+      navigate(after)
     } catch (problem) {
       const refusal = problem as ApiError
       setErrors(refusal.body)

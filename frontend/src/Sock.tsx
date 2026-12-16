@@ -41,11 +41,20 @@ function hash(text: string) {
 
 const SHAPE = 'M17 6h22v24.5c0 3.4 1.6 5.6 4.6 7.1l7.6 3.9c8.6 4.4 6.2 17.5-4 17.5H37C25 59 17 51.5 17 40z'
 
-export function Sock({ name, size = 64, className = '' }: { name: string; size?: number; className?: string }) {
+interface SockProps {
+  name: string
+  size?: number
+  className?: string
+  /** Pick the yarn and pattern instead of taking them from the name. */
+  yarn?: number
+  pattern?: number
+}
+
+export function Sock({ name, size = 64, className = '', yarn: pickedYarn, pattern: pickedPattern }: SockProps) {
   const id = useId()
   const seed = hash(name || 'socks')
-  const yarn = YARNS[seed % YARNS.length]!
-  const pattern = PATTERNS[(seed >>> 4) % PATTERNS.length]
+  const yarn = YARNS[(pickedYarn ?? seed) % YARNS.length]!
+  const pattern = PATTERNS[(pickedPattern ?? seed >>> 4) % PATTERNS.length]
   return (
     <svg className={`sock ${className}`} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       <clipPath id={id}><path d={SHAPE} /></clipPath>
@@ -57,6 +66,17 @@ export function Sock({ name, size = 64, className = '' }: { name: string; size?:
       </g>
       <rect x="14.5" y="3" width="27" height="10" rx="4" fill={yarn.trim} />
       <path d="M20 5.5v5M25 5.5v5M30.5 5.5v5M36 5.5v5" stroke={yarn.knit} strokeWidth="1.4" strokeLinecap="round" opacity="0.45" />
+    </svg>
+  )
+}
+
+/** The sock of someone not added yet: only its outline, with a plus where the pattern goes. */
+export function EmptySock({ size = 64 }: { size?: number }) {
+  return (
+    <svg className="sock empty-sock" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <path className="empty-sock-shape" d={SHAPE} />
+      <rect className="empty-sock-cuff" x="14.5" y="3" width="27" height="10" rx="4" />
+      <path className="empty-sock-plus" d="M28 26v14M21 33h14" />
     </svg>
   )
 }
