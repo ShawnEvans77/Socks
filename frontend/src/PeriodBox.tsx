@@ -80,7 +80,7 @@ export function PeriodBox({ choices, start, onPick }: Props) {
         >
           <span className={`box${error ? ' is-wrong' : ''}`}>
             <input
-              id="period" value={text} autoComplete="off" placeholder="22 or 12/3"
+              id="period" value={text} autoComplete="off"
               role="combobox" aria-expanded={open} aria-controls="periods" aria-autocomplete="list"
               aria-activedescendant={open && chosen !== null ? `period-${chosen}` : undefined}
               aria-invalid={error ? true : undefined} aria-describedby="period-error"
