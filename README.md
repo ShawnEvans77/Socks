@@ -26,7 +26,7 @@ If you don't want an installer, download **Socks.zip** from the same page. Unzip
 
 ### Update or remove
 
-- To update, download the new `SocksSetup.exe` and open it. It closes Socks if it is open, so finish the timesheet you are making first. Your employees, pay periods and timesheets stay.
+- When a new version is out, Socks shows a gold **update** button in the header, and the command line menu shows `u`. Press it and Socks updates itself and opens again. You can also download the new `SocksSetup.exe` and open it. Either way, finish the timesheet you are making first. Your employees, pay periods and timesheets stay.
 - New pay periods and days off that come with an update are not added on their own. Open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add them.
 - To remove Socks, open **Settings > Apps** in Windows, find Socks and uninstall it. Your data and timesheets stay on your computer until you delete them.
 
@@ -104,7 +104,7 @@ Open **Socks Command Line** from the Start menu. It shows this menu:
 
 ```text
   ══════════════════════════════════════════════════
-  SOCKS  1.3.0
+  SOCKS  1.4.0
   ══════════════════════════════════════════════════
   1  Make a timesheet
   2  Employees, pay periods and days off

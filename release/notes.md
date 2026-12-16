@@ -10,7 +10,14 @@ The first time, open **employees**, press **Add employee** and type your name, E
 
 ## Updating from an older version
 
-Download the new SocksSetup.exe and open it. Your employees, pay periods and timesheets stay. Then open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add the new dates.
+From 1.4.0 on, Socks shows a gold **update** button when a new version is out. Press it and Socks updates itself and opens again. In Socks Command Line, type `u` in the start menu.
+
+From an older version, download the new SocksSetup.exe and open it. Your employees, pay periods and timesheets stay. Then open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add the new dates.
+
+## What's new in 1.4.0
+
+- Socks can update itself. When a new version is out, a gold **update** button appears in the header, and Socks Command Line shows `u` in its start menu. Without internet, Socks works as before and shows no button.
+- The finished timesheet page no longer repeats the days you just changed. It shows your hours, the due date and the payday.
 
 ## What's new in 1.3.0
 
