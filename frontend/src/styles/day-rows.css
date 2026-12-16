@@ -108,6 +108,34 @@ form > .alert,
   padding: 0 8px;
 }
 
+/* Every mistake in the row, one per line. */
+.time-notes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.time-notes li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.time-notes .mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--error);
+  color: var(--card);
+  font: 800 0.8125rem/1 var(--display);
+  font-style: normal;
+}
+
 .add-shift {
   display: inline-flex;
   align-items: center;

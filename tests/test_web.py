@@ -368,7 +368,7 @@ class WebAppTests(unittest.TestCase):
             ({"day": 1, "kind": "custom", "times": ["", "", "", ""]}, "Enter the hours"),
             ({"day": 1, "kind": "custom", "times": ["9 AM", "", "", ""]}, "both a start"),
             ({"day": 1, "kind": "custom", "times": ["5 PM", "9 AM", "", ""]}, ""),
-            ({"day": 1, "kind": "custom", "times": ["soon", "9 AM", "", ""]}, "Time must look"),
+            ({"day": 1, "kind": "custom", "times": ["soon", "9 AM", "", ""]}, "Start time “soon” isn't a time. Times are written like 2 PM or 9:30 AM."),
             ({"day": 1, "kind": "custom", "times": [9, 10, "", ""]}, "Enter the hours"),
         ):
             with self.subTest(answer=answer):
@@ -520,8 +520,8 @@ class WebAppTests(unittest.TestCase):
 
     def test_pay_period_error_names_its_field(self):
         for key, value, message in (
-            ("period", "1", "already exists"), ("period", "27", "between 1 and 26"),
-            ("period", "", "between 1 and 26"), ("start", "", "required"),
+            ("period", "1", "already exists"), ("period", "27", "numbered 1 to 26"),
+            ("period", "", "numbered 1 to 26"), ("start", "", "required"),
             ("start", "2026-04-05", "already exists"), ("due", "", "required"),
             ("pay", "garbage", "Payday"),
         ):
@@ -532,6 +532,19 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(
             self.post("/api/pay-periods/edit", {"period": "1"}, 422)["field"], "start")
         self.assertEqual(len(self.db.list_pay_periods()), 1)
+
+    def test_pay_periods_are_numbered_1_to_26_everywhere(self):
+        for number in ("0", "27", "99", "-1", "1.5", ""):
+            with self.subTest(number=number):
+                for action in ("add", "edit"):
+                    problem = self.post(
+                        f"/api/pay-periods/{action}", {**self.good_period, "period": number}, 422
+                    )
+                    self.assertEqual(problem["field"], "period")
+                    self.assertEqual(problem["error"], "Pay periods are numbered 1 to 26.")
+                self.post("/api/pay-periods/delete", {"period": number}, 400)
+        self.post("/api/pay-periods/add", {**self.good_period, "period": "02"})
+        self.assertEqual([p.pay_period for p in self.db.list_pay_periods()], ["1", "2"])
 
     def test_pay_period_delete_year_needs_a_yes(self):
         self.db.create_pay_period("26", "12/27/2026", "01/11/2027", "02/04/2027")  # spans two years

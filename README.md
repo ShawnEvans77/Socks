@@ -104,7 +104,7 @@ Open **Socks Command Line** from the Start menu. It shows this menu:
 
 ```text
   ══════════════════════════════════════════════════
-  SOCKS  1.2.1
+  SOCKS  1.3.0
   ══════════════════════════════════════════════════
   1  Make a timesheet
   2  Employees, pay periods and days off
@@ -332,7 +332,7 @@ py release/build.py
 
 To try the built programs, unzip `Socks.zip` and run `py release/smoke_test.py <folder>` with the folder that has `Socks.exe` in it. It adds an employee and makes a timesheet in both programs, and it never touches your own data.
 
-Pushing a version tag such as `v1.2.1` makes GitHub build, test and publish a release. The steps are in [PROGRESS.md](PROGRESS.md).
+Pushing a version tag such as `v1.3.0` makes GitHub build, test and publish a release. The steps are in [PROGRESS.md](PROGRESS.md).
 
 ## Why I made it
 

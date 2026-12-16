@@ -141,9 +141,14 @@
   outline: 3px solid var(--focus);
 }
 
+/* A wrong field: red edge, a pale red fill, and its label in red. */
 .box.is-wrong {
   border-color: var(--error);
-  box-shadow: inset 0 0 0 1px var(--error);
+  background: var(--error-soft);
+}
+
+.box.is-wrong .prefix {
+  color: var(--error);
 }
 
 .box input {

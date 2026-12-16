@@ -800,7 +800,7 @@ class Wrapper:
                 return None
             if times.read_time(raw):
                 return raw
-            Wrapper._warn(times.NOT_A_TIME)
+            Wrapper._warn(times.not_a_time(raw))
 
     @staticmethod
     def fetch_pay_rate(prompt: str, default: str = "") -> str:

@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { ApiError, fromIso, post, useData, type PayPeriods, type PeriodDates } from '../api'
+import { periodProblem } from '../period'
 import { Dialog, Field, focusFirstError, Icon, Loading, Trouble, useTalk } from '../ui'
 
 type Editing = { number: string; isNew: boolean; values: PeriodDates }
+
 
 export function PayPeriodsPage() {
   const { data, error, reload } = useData<PayPeriods>('/api/pay-periods')
@@ -93,6 +95,7 @@ export function PayPeriodsPage() {
       {editing && (
         <PeriodDialog
           editing={editing}
+          taken={rows.map((row) => row.number)}
           onClose={() => setEditing(null)}
           onSaved={(message) => { setEditing(null); say(message); reload() }}
           onDelete={async () => {
@@ -122,18 +125,29 @@ function endOf(start: string) {
 
 interface PeriodDialogProps {
   editing: Editing
+  /** The numbers already in the list. */
+  taken: string[]
   onClose: () => void
   onSaved: (message: string) => void
   onDelete: () => void
 }
 
-function PeriodDialog({ editing, onClose, onSaved, onDelete }: PeriodDialogProps) {
+function PeriodDialog({ editing, taken, onClose, onSaved, onDelete }: PeriodDialogProps) {
   const [number, setNumber] = useState(editing.number)
   const [values, setValues] = useState<PeriodDates>(editing.values)
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null)
   const { isNew } = editing
 
+  // Checked as it is typed: no number above 26 can become right by typing more.
+  const numberProblem = isNew && number.trim() ? periodProblem(number, taken) : ''
+
   async function save() {
+    const wrong = isNew ? periodProblem(number, taken) : ''
+    if (wrong) {
+      setProblem({ field: 'period', text: wrong })
+      focusFirstError()
+      return
+    }
     try {
       const { start, due, pay } = values
       onSaved((await post(`/api/pay-periods/${isNew ? 'add' : 'edit'}`, { period: number, start, due, pay })).message)
@@ -158,7 +172,7 @@ function PeriodDialog({ editing, onClose, onSaved, onDelete }: PeriodDialogProps
         {problem && !['period', 'start', 'due', 'pay'].includes(problem.field) && <p className="alert" role="alert">{problem.text}</p>}
         <div className="fields">
           {isNew && (
-            <Field label="Number" type="number" value={number} error={problem?.field === 'period' ? problem.text : ''}
+            <Field label="Number" numeric value={number} error={numberProblem || (problem?.field === 'period' ? problem.text : '')}
               onChange={(value) => { setNumber(value); setProblem(null) }} />
           )}
           {date('start', 'Start date', endOf(values.start))}

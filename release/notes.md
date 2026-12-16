@@ -12,6 +12,14 @@ The first time, open **employees**, press **Add employee** and type your name, E
 
 Download the new SocksSetup.exe and open it. Your employees, pay periods and timesheets stay. Then open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add the new dates.
 
+## What's new in 1.3.0
+
+- A time that can't be read now says which field it is and what was typed, such as *End time "4pmm" isn't a time. Times are written like 2 PM or 9:30 AM.*
+- Every wrong time field turns red, and each mistake gets its own line, not just the first one.
+- Shift mistakes say the times, such as *End time 9 AM is before the start time 5 PM.*
+- The pay period number has to be from 1 to 26. Add pay period says so while you type, and also when the number is already in the list.
+- The command line program uses the same messages.
+
 ## What's new in 1.2.2
 
 - The payroll period line on the timesheet shows the year, such as `22: 12/13/26 - 12/26/26`.

@@ -50,29 +50,32 @@ const FIELDS = ['start', 'end', 'second start', 'second end']
 export function Hours({ dayName, times, onChange, onRemove, sent, serverError, autoFocus, same }: HoursProps) {
   const id = useId()
   // The field being typed in shows exactly what was typed. The others show what
-  // was understood, so "9" turns into "9 AM" when you leave it.
-  const [typing, setTyping] = useState<{ at: number; text: string } | null>(null)
+  // was understood, so "9" turns into "9 AM" when you leave it. A field turns red
+  // only once you leave it, but one that is already red stays red until it reads right.
+  const [typing, setTyping] = useState<{ at: number; text: string; red: boolean } | null>(null)
   const [second, setSecond] = useState(false)
   const [added, setAdded] = useState(false)
   // Hours copied from another day can bring a second shift with them.
   if (!second && (times[2] || times[3])) setSecond(true)
-  const { shown, problem } = readDay(times)
-  const tell = problem && (sent || (!problem.empty && !typing)) ? problem : null
-  const error = problem ? tell?.text : serverError
+  const { shown, problem, problems } = readDay(times)
+  const told = problems.filter((p) => sent || (!p.empty && (typing?.at !== p.at || typing.red)))
+  const errors = problem ? told.map((p) => p.text) : serverError ? [serverError] : []
+  const error = errors.length > 0
+  const isWrong = (at: number) => (problem ? told.some((p) => p.at === at) : Boolean(serverError) && at === 0)
 
   const field = (at: number) => {
-    const wrong = tell ? tell.at === at : Boolean(error) && at === 0
+    const wrong = isWrong(at)
     return (
       <label className={`box time${wrong ? ' is-wrong' : ''}`}>
         <span className="prefix">{at % 2 ? 'End' : 'Start'}</span>
         <input
           type="text" autoComplete="off" spellCheck={false}
           value={typing?.at === at ? typing.text : shown[at]}
-          aria-label={`${dayName}, ${FIELDS[at]}`} aria-describedby={error ? id : undefined} aria-invalid={wrong || undefined}
+          aria-label={`${dayName}, ${FIELDS[at]}`} aria-describedby={wrong && error ? id : undefined} aria-invalid={wrong || undefined}
           autoFocus={at === 0 ? autoFocus : at === 2 && added}
           onFocus={(event) => event.target.select()}
           onChange={(event) => {
-            setTyping({ at, text: event.target.value })
+            setTyping({ at, text: event.target.value, red: typing?.at === at ? typing.red : wrong })
             onChange(times.with(at, event.target.value) as Times)
           }}
           onBlur={() => setTyping(null)}
@@ -99,7 +102,11 @@ export function Hours({ dayName, times, onChange, onRemove, sent, serverError, a
         {same && !problem && <button type="button" className="pill-btn" onClick={same.copy}>{same.label}</button>}
       </div>
       <CloseButton label={second ? `Remove the second shift on ${dayName}` : `Remove ${dayName}`} onClick={close} />
-      {error && <p id={id} role="alert" className="wrong">{error}</p>}
+      {error && (
+        <ul id={id} role="alert" className="wrong time-notes">
+          {errors.map((text) => <li key={text}><i className="mark" aria-hidden="true">!</i>{text}</li>)}
+        </ul>
+      )}
     </>
   )
 }

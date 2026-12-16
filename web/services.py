@@ -14,6 +14,7 @@ from src.constants.payroll import DEFAULT_DEPARTMENT, DEFAULT_DEPT_NUMBER, DEFAU
 from src.constants.schedule import DAYS_PER_WEEK, weekday_index
 from src.objects.clock import Clock
 from src.objects.sheet_writer import SheetWriter
+from src.utils.times import not_a_time
 from src.utils.database import (
     DATE_FORMAT,
     ValidationError,
@@ -71,11 +72,14 @@ def parse_intervals(start1, end1, start2, end2) -> tuple[tuple[str, str], ...]:
     if any(second) and not any(first):
         raise ValidationError("Fill in the first shift before adding a second one.")
 
-    segments = [
-        (time_from_input(start), time_from_input(end))
-        for start, end in (first, second)
-        if start
-    ]
+    names = ("Start time", "End time", "Second shift start time", "Second shift end time")
+    read = []
+    for name, value in zip(names, raw):
+        try:
+            read.append(time_from_input(value) if value else "")
+        except ValidationError:
+            raise ValidationError(not_a_time(value, name)) from None
+    segments = [(read[at], read[at + 1]) for at in (0, 2) if read[at]]
     return normalize_shift_segments(segments)
 
 

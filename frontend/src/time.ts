@@ -5,7 +5,11 @@
 export type Times = [string, string, string, string]
 
 export const NO_TIMES: Times = ['', '', '', '']
-const NOT_A_TIME = "That isn't a time. Try 9 AM or 2:15 PM."
+/** What each of the four fields is called in a message. */
+export const FIELD_NAMES = ['Start time', 'End time', 'Second shift start time', 'Second shift end time']
+const quoted = (text: string) => `“${text.length > 12 ? `${text.slice(0, 11)}…` : text}”`
+const notATime = (at: number, text: string) =>
+  `${FIELD_NAMES[at]} ${quoted(text)} isn't a time. Times are written like 2 PM or 9:30 AM.`
 const NOON = 12 * 60
 
 interface ReadTime {
@@ -76,7 +80,10 @@ export interface ReadDay {
   /** What to show in each field: "9" as "9 AM" once it is understood. */
   shown: Times
   hours: number
+  /** The first problem, the one the message is about. */
   problem: Problem | null
+  /** Every problem, so each wrong field can be marked. */
+  problems: Problem[]
 }
 
 export function readDay(texts: Times): ReadDay {
@@ -92,23 +99,26 @@ export function readDay(texts: Times): ReadDay {
     const [start, end] = readShift(startText, endText)
     if (start !== null) shown[at] = formatTime(start)
     if (end !== null) shown[at === 0 ? 1 : 3] = formatTime(end)
-    if (startText && start === null) fail(NOT_A_TIME, at)
-    if (endText && !readTime(endText)) fail(NOT_A_TIME, at + 1)
+    if (startText && start === null) fail(notATime(at, startText), at)
+    if (endText && !readTime(endText)) fail(notATime(at + 1, endText), at + 1)
     if (!startText) fail('Type a start time.', at, true)
     if (!endText) fail('Type an end time.', at + 1, true)
     if (start === null || end === null) continue
-    if (end === start) fail('The start and end are the same.', at + 1)
-    if (end < start) fail('The end is before the start.', at + 1)
+    const endName = FIELD_NAMES[at + 1]
+    if (end === start) fail(`${endName} ${formatTime(end)} is the same as the start time.`, at + 1)
+    if (end < start) fail(`${endName} ${formatTime(end)} is before the start time ${formatTime(start)}.`, at + 1)
     shifts.push([start, end])
   }
 
   shifts.sort((a, b) => a[0] - b[0])
   const [first, second] = shifts
   if (!problems.length && first && second) {
-    if (second[0] < first[1]) fail('The two shifts overlap.', 2)
-    if (second[0] === first[1]) fail('The two shifts touch. Type them as one.', 2)
+    const starts = formatTime(second[0])
+    const ends = formatTime(first[1])
+    if (second[0] < first[1]) fail(`The second shift starts at ${starts}, before the first one ends at ${ends}.`, 2)
+    if (second[0] === first[1]) fail(`The second shift starts right when the first one ends at ${ends}. Make them one shift.`, 2)
   }
   const problem = problems[0] ?? null
   const hours = problem ? 0 : toHours(shifts.reduce((sum, [start, end]) => sum + end - start, 0))
-  return { shown, hours, problem }
+  return { shown, hours, problem, problems }
 }

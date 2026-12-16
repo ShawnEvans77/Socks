@@ -13,8 +13,8 @@ Socks is finished. The latest version is always at https://github.com/ShawnEvans
 1. Change `VERSION` in `src/constants/version.py`, update `release/notes.md`, and commit.
 2. Run these with the new number:
    ```powershell
-   git tag v1.2.1
-   git push origin main v1.2.1
+   git tag v1.3.0
+   git push origin main v1.3.0
    ```
 
 GitHub then builds the programs, runs the tests, installs Socks, tries both programs and publishes the release.

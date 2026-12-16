@@ -146,12 +146,12 @@ class DatabaseFeatureTests(unittest.TestCase):
 
     def test_impossible_and_overlapping_shifts_are_rejected(self):
         for segments, message in (
-            ([("9AM", "9AM")], "starts and ends at the same time"),
-            ([("5PM", "9AM")], "ends before it starts"),
-            ([("9AM", "12PM"), ("11AM", "2PM")], "9AM - 12PM and 11AM - 2PM overlap"),
-            ([("1PM", "4PM"), ("9AM", "2PM")], "9AM - 2PM and 1PM - 4PM overlap"),
-            ([("9AM", "5PM"), ("10AM", "11AM")], "overlap"),
-            ([("9AM", "12PM"), ("12PM", "2PM")], "Enter them as one shift, 9AM - 2PM"),
+            ([("9AM", "9AM")], "is the same as the start time"),
+            ([("5PM", "9AM")], "End time 9 AM is before the start time 5 PM."),
+            ([("9AM", "12PM"), ("11AM", "2PM")], "starts at 11 AM, before the first one ends at 12 PM"),
+            ([("1PM", "4PM"), ("9AM", "2PM")], "starts at 1 PM, before the first one ends at 2 PM"),
+            ([("9AM", "5PM"), ("10AM", "11AM")], "before the first one ends"),
+            ([("9AM", "12PM"), ("12PM", "2PM")], "ends at 12 PM. Make them one shift."),
         ):
             with self.subTest(segments=segments):
                 with self.assertRaises(ValidationError) as caught:

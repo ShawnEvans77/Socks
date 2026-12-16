@@ -56,16 +56,23 @@ test('says each problem and points to its field', () => {
     [[], 'Type a start time.', 0, true],
     [['9'], 'Type an end time.', 1, true],
     [['', '5'], 'Type a start time.', 0, true],
-    [['soon', '5'], "That isn't a time. Try 9 AM or 2:15 PM.", 0, false],
-    [['9', 'later'], "That isn't a time. Try 9 AM or 2:15 PM.", 1, false],
-    [['5pm', '9am'], 'The end is before the start.', 1, false],
-    [['5pm', '5pm'], 'The start and end are the same.', 1, false],
+    [['soon', '5'], "Start time “soon” isn't a time. Times are written like 2 PM or 9:30 AM.", 0, false],
+    [['9', 'later'], "End time “later” isn't a time. Times are written like 2 PM or 9:30 AM.", 1, false],
+    [['9', '12', '1', 'eoigej'], "Second shift end time “eoigej” isn't a time. Times are written like 2 PM or 9:30 AM.", 3, false],
+    [['9', 'a very long mistake'], "End time “a very long…” isn't a time. Times are written like 2 PM or 9:30 AM.", 1, false],
+    [['5pm', '9am'], 'End time 9 AM is before the start time 5 PM.', 1, false],
+    [['5pm', '5pm'], 'End time 5 PM is the same as the start time.', 1, false],
     [['9', '12', '1'], 'Type an end time.', 3, true],
-    [['9', '12', '11', '2'], 'The two shifts overlap.', 2, false],
-    [['9', '12', '12', '2'], 'The two shifts touch. Type them as one.', 2, false],
+    [['9', '12', '11', '2'], 'The second shift starts at 11 AM, before the first one ends at 12 PM.', 2, false],
+    [['9', '12', '12', '2'], 'The second shift starts right when the first one ends at 12 PM. Make them one shift.', 2, false],
   ] as [string[], string, number, boolean][]) {
     expect(day(...texts).problem, texts.join(' ')).toEqual({ text: message, at, empty })
   }
+})
+
+test('finds every wrong field, not just the first', () => {
+  expect(day('1pmmm', '2 PMmm').problems.map((problem) => problem.at)).toEqual([0, 1])
+  expect(day('9', '5', 'x', 'y').problems.map((problem) => problem.at)).toEqual([2, 3])
 })
 
 test('counts the hours', () => {

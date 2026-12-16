@@ -8,6 +8,7 @@ from ..constants.payroll import (
     MAX_PAY_RATE,
 )
 from ..constants.schedule import WEEKDAYS
+from .times import not_a_time
 from contextlib import contextmanager
 from dataclasses import dataclass
 import datetime as d
@@ -211,7 +212,7 @@ def parse_time(value: str) -> str:
     value = value.strip().upper()
     match = re.fullmatch(TIME_PATTERN, value)
     if not match:
-        raise ValidationError("Time must look like 9AM, 2:15PM, or 2:15 PM.")
+        raise ValidationError(not_a_time(value))
 
     hour, minute, meridiem = match.groups()
     hour = str(int(hour))
@@ -227,6 +228,21 @@ def time_minutes(value: str) -> int:
     return hour * 60 + int(minute or 0)
 
 
+def spoken_time(value: str) -> str:
+    """A stored time the way messages say it: "2:15PM" as "2:15 PM"."""
+
+    return re.sub(r"\s*([AP]M)$", r" \1", value.strip().upper())
+
+
+def _labeled_time(value, label: str) -> str:
+    """parse_time, naming the field when the time can't be read."""
+
+    try:
+        return parse_time(str(value))
+    except ValidationError:
+        raise ValidationError(not_a_time(value, label)) from None
+
+
 def normalize_shift_segments(segments) -> tuple[tuple[str, str], ...]:
     """Accept either one legacy start/end pair or an ordered list of shifts."""
     if isinstance(segments, (tuple, list)) and len(segments) == 2 and all(
@@ -237,40 +253,41 @@ def normalize_shift_segments(segments) -> tuple[tuple[str, str], ...]:
         raw_segments = list(segments)
 
     if len(raw_segments) > 2:
-        raise ValidationError("A day can have at most two work intervals.")
+        raise ValidationError("A day can have at most two shifts.")
 
     parsed = []
-    for segment in raw_segments:
+    for number, segment in enumerate(raw_segments):
         if len(segment) != 2:
-            raise ValidationError("Each work interval needs a start and end time.")
-        start, end = (parse_time(str(value)) for value in segment)
+            raise ValidationError("Each shift needs a start time and an end time.")
+        shift = "Second shift " if number else ""
+        start, end = (
+            _labeled_time(value, f"{shift}{part} time".capitalize())
+            for value, part in zip(segment, ("start", "end"))
+        )
         start_minutes, end_minutes = time_minutes(start), time_minutes(end)
+        end_name = f"{shift}end time".capitalize()
         if end_minutes == start_minutes:
-            raise ValidationError(
-                f"The shift {start} - {end} starts and ends at the same time."
-            )
+            raise ValidationError(f"{end_name} {spoken_time(end)} is the same as the start time.")
         if end_minutes < start_minutes:
             raise ValidationError(
-                f"The shift {start} - {end} ends before it starts. "
-                "A shift must start and end on the same day."
+                f"{end_name} {spoken_time(end)} is before the start time {spoken_time(start)}."
             )
         parsed.append((start_minutes, end_minutes, start, end))
 
     # Split shifts may be entered in either order; keep them earliest first.
     parsed.sort()
     for earlier, later in zip(parsed, parsed[1:]):
-        _, earlier_end, earlier_start_text, earlier_end_text = earlier
-        later_start, _, later_start_text, later_end_text = later
-        shifts = (
-            f"{earlier_start_text} - {earlier_end_text} and "
-            f"{later_start_text} - {later_end_text}"
-        )
+        _, earlier_end, _, earlier_end_text = earlier
+        later_start, _, later_start_text, _ = later
         if later_start < earlier_end:
-            raise ValidationError(f"The shifts {shifts} overlap.")
+            raise ValidationError(
+                f"The second shift starts at {spoken_time(later_start_text)}, "
+                f"before the first one ends at {spoken_time(earlier_end_text)}."
+            )
         if later_start == earlier_end:
             raise ValidationError(
-                f"The shifts {shifts} have no break between them. "
-                f"Enter them as one shift, {earlier_start_text} - {later_end_text}."
+                "The second shift starts right when the first one ends at "
+                f"{spoken_time(earlier_end_text)}. Make them one shift."
             )
 
     return tuple((start, end) for _, _, start, end in parsed)
@@ -293,9 +310,9 @@ def parse_pay_period(
     value = value.strip()
 
     if not (value.isascii() and value.isdigit()) or not first <= int(value) <= last:
-        raise ValidationError(f"Pay period must be between {first} and {last}.")
+        raise ValidationError(f"Pay periods are numbered {first} to {last}.")
 
-    return value
+    return str(int(value))
 
 
 def add_period_end(start_date: str) -> str:

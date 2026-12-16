@@ -9,7 +9,15 @@ from dataclasses import dataclass
 
 NOON = 12 * 60
 HINT = "such as 9, 930, 2:15p or noon"
-NOT_A_TIME = "That isn't a time. Try 9 AM or 2:15 PM."
+FORMAT = "Times are written like 2 PM or 9:30 AM."
+
+
+def not_a_time(text: str, label: str = "") -> str:
+    """'Start time “soon” isn't a time. Times are written like 2 PM or 9:30 AM.'"""
+
+    text = " ".join(str(text).split())
+    shown = f"{text[:11]}…" if len(text) > 12 else text
+    return f"{label} “{shown}” isn't a time. {FORMAT}".lstrip()
 _TYPED = re.compile(r"([0-9]{1,2})(?:[:.]?([0-5][0-9]))? ?(?:([ap])\.?(?:m\.?)?)?")
 
 
@@ -49,8 +57,10 @@ def read_shift(start_text: str, end_text: str) -> tuple[str, str]:
     """
 
     start, end = read_time(start_text), read_time(end_text)
-    if start is None or end is None:
-        raise ValueError(NOT_A_TIME)
+    if start is None:
+        raise ValueError(not_a_time(start_text, "Start time"))
+    if end is None:
+        raise ValueError(not_a_time(end_text, "End time"))
     begin, finish = start.minutes, end.minutes
     if not start.sure and (start.hour < 7 or start.hour == 12):
         # "6" to "2 PM" only works as a morning start.

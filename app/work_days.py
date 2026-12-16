@@ -194,7 +194,7 @@ class WorkDaysFlow:
             raw = console.prompt(label, hint=times.HINT)
             if times.read_time(raw):
                 return raw
-            console.warn(times.NOT_A_TIME)
+            console.warn(times.not_a_time(raw))
 
     def _days(self, employee: str, pay_period: int) -> list[services.Day]:
         return services.build_days(
