@@ -12,7 +12,7 @@ from app import main as timesheet
 from crud import crud
 from src.constants import guide
 from src.constants.version import VERSION
-from src.utils import places
+from src.utils import places, updates
 from src.utils.database import SocksDatabase
 from src.utils.terminal import Color, color, prepare
 
@@ -39,6 +39,22 @@ def _open_timesheets() -> bool:
     return False
 
 
+def _update() -> bool:
+    """Download the newest Socks and let its installer take over. True closes this window."""
+    release = updates.known()
+    if release is None:
+        return False
+    console.blank()
+    console.info(f"Downloading Socks {release.version}...")
+    try:
+        updates.start_installer(updates.download(release), reopen="cmd")
+    except updates.UpdateError as exc:
+        console.error(str(exc))
+        return False
+    console.info("Installing. Socks opens again when it is done.")
+    return True
+
+
 _CHOICES = {
     "1": ("Make a timesheet", _make_timesheet),
     "2": ("Employees, pay periods and days off", crud.main),
@@ -53,6 +69,8 @@ def _show() -> None:
     console.rule("═")
     for key, (label, _) in _CHOICES.items():
         print(f"  {color(key, Color.CYAN, Color.BOLD)}  {label}")
+    if release := updates.known():
+        print(f"  {color('u', Color.YELLOW, Color.BOLD)}  Update to {release.version}")
     print(f"  {color('q', Color.CYAN, Color.BOLD)}  Quit")
     console.blank()
 
@@ -60,11 +78,17 @@ def _show() -> None:
 def main() -> None:
     SocksDatabase().ensure_schema()
     timesheet.get_ready()
+    # Offline, this finds nothing and the menu never mentions it.
+    updates.check_soon()
     while True:
         _show()
         choice = input(color("  ▶ Type a number and press Enter: ", Color.CYAN)).strip().casefold()
         if choice in ("q", "exit()"):
             return
+        if choice == "u" and updates.known():
+            if _update():
+                return
+            continue
         if choice not in _CHOICES:
             console.blank()
             console.warn("Type 1, 2, 3 or q.")

@@ -9,7 +9,7 @@ import re
 import webbrowser
 from pathlib import Path
 
-from src.utils import places
+from src.utils import places, updates
 
 from . import windows
 
@@ -73,6 +73,19 @@ class Shell:
             os.startfile(folder / name)
         except OSError:  # nothing on this computer opens PDFs, but a browser can
             webbrowser.open(f"{self._url}timesheets/{name}")
+
+    def update(self) -> str:
+        """Download the newest Socks and let its installer take over. Returns what went wrong, if anything."""
+        release = updates.newer()
+        if release is None:
+            return "Couldn't reach GitHub. Check the internet connection and try again."
+        try:
+            updates.start_installer(updates.download(release), reopen="window")
+        except updates.UpdateError as exc:
+            return str(exc)
+        # Closing saves the window's size, and frees the port for the new version.
+        self._window.destroy()
+        return ""
 
 
 def _handle(window) -> int:

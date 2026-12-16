@@ -103,6 +103,13 @@ export interface PayPeriods {
   next: PeriodDates & { period: string }
 }
 
+/** latest is set only when a newer Socks is out (and GitHub could be reached). */
+export interface Update {
+  current: string
+  latest: string | null
+  page: string | null
+}
+
 /** Anything a refused request can say. Keys in dayErrors are day numbers. */
 export interface Refusal {
   error?: string

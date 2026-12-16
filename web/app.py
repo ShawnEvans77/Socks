@@ -19,7 +19,7 @@ from src.constants.payroll import DEFAULT_PAY_RATE
 from src.constants.schedule import WEEKDAYS
 from src.objects.pay_table import PayTable
 from src.objects.schedule_table import ScheduleTable
-from src.utils import places
+from src.utils import places, updates
 from src.utils.database import (
     DatabaseError,
     SocksDatabase,
@@ -100,6 +100,7 @@ def create_app(
     # First run: start from the shipped pay periods and days off.
     create_from_starter(app.config["DB_PATH"], app.config["STARTER_DB_PATH"])
     SocksDatabase(app.config["DB_PATH"]).ensure_schema()
+    updates.check_soon()
 
     def get_db() -> SocksDatabase:
         return SocksDatabase(app.config["DB_PATH"])
@@ -264,6 +265,16 @@ def create_app(
             current=current,
             hasPeriods=bool(numbers),
             stillDue=still_due,
+        )
+
+    @app.get("/api/update")
+    def update():
+        # Without internet this is just "nothing newer".
+        release = updates.newer()
+        return jsonify(
+            current=updates.current(),
+            latest=release.version if release else None,
+            page=release.page if release else None,
         )
 
     @app.get("/api/timesheets")

@@ -46,6 +46,9 @@ Name: "{autodesktop}\Socks Command Line"; Filename: "{app}\SocksCmd.exe"; Tasks:
 
 [Run]
 Filename: "{app}\Socks.exe"; Description: "Open Socks"; Flags: nowait postinstall skipifsilent
+; An update started from inside Socks runs silently, then opens the program it came from.
+Filename: "{app}\Socks.exe"; Flags: nowait; Check: Reopen('window')
+Filename: "{app}\SocksCmd.exe"; Flags: nowait; Check: Reopen('cmd')
 
 [UninstallDelete]
 ; The window's cache. The database and the timesheets are the user's, so they stay.
@@ -65,6 +68,12 @@ end;
 function HasWebView2: Boolean;
 begin
   Result := HasVersion(HKLM, 'SOFTWARE\WOW6432Node') or HasVersion(HKCU, 'Software');
+end;
+
+// /reopen=window or /reopen=cmd on the command line.
+function Reopen(Name: String): Boolean;
+begin
+  Result := CompareText(ExpandConstant('{param:reopen|}'), Name) = 0;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

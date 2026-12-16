@@ -5,9 +5,9 @@ import { StrictMode, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router'
-import { ApiError } from './api'
+import { ApiError, useData, type Update } from './api'
 import { Sock } from './Sock'
-import { Icon, TalkProvider, Trouble } from './ui'
+import { Icon, TalkProvider, Trouble, useTalk } from './ui'
 import { DaysOffPage } from './pages/DaysOff'
 import { EmployeePage } from './pages/Employee'
 import { EmployeesPage } from './pages/Employees'
@@ -43,6 +43,42 @@ function ThemeButton() {
   )
 }
 
+declare global {
+  /** Only in the desktop window (desktop/window.py, Shell). */
+  interface Window { pywebview?: { api?: { update?: () => Promise<string> } } }
+}
+
+/** Shown only when a newer Socks is out. In the window it installs; in a browser it opens the release. */
+function UpdateButton() {
+  const { data } = useData<Update>('/api/update')
+  const { confirm, say } = useTalk()
+  const [busy, setBusy] = useState(false)
+  if (!data?.latest) return null
+  const { latest, page } = data
+
+  async function update() {
+    const shell = window.pywebview?.api
+    if (!shell?.update) {
+      if (page) window.open(page, '_blank', 'noopener')
+      return
+    }
+    const yes = await confirm({ title: `Update to ${latest}?`, note: 'Socks closes, and opens again when it is done.', action: 'Update', safe: true })
+    if (!yes) return
+    setBusy(true)
+    const problem = await shell.update().catch(() => "Couldn't update. Try again.")
+    if (problem) {
+      setBusy(false)
+      say(problem, true)
+    }
+  }
+
+  return (
+    <button type="button" className="update" disabled={busy} onClick={update}>
+      {busy ? 'updating…' : 'update'}
+    </button>
+  )
+}
+
 /** Start each new page or question at the top, with its heading read out. */
 function useFreshStart() {
   const { pathname, search } = useLocation()
@@ -67,6 +103,7 @@ function App() {
           <NavLink to="/pay-periods">pay periods</NavLink>
           <NavLink to="/days-off">days off</NavLink>
         </nav>
+        <UpdateButton />
         <ThemeButton />
       </div></header>
       <main id="main" tabIndex={-1}>

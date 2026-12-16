@@ -56,6 +56,28 @@
   border-color: var(--gold);
 }
 
+/* Only there when a newer Socks is out. Gold, because it is something new. */
+.top .update {
+  align-self: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-weight: 700;
+  white-space: nowrap;
+  animation: appear 400ms both;
+}
+
+.top .update:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--gold) 88%, #fff);
+}
+
+.top .update:disabled {
+  opacity: 0.75;
+  cursor: progress;
+}
+
 .top .round {
   align-self: center;
 }

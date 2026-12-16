@@ -1,0 +1,163 @@
+"""Is there a newer Socks? Asks GitHub once per start, and says nothing when it can't.
+
+Socks never needs the internet: with no connection, or GitHub down, the answer
+is simply "nothing newer". Only the downloaded programs ask, since a copy run from
+source is updated with git. ``SOCKS_PRETEND_VERSION=1.0.0`` makes any copy ask as
+if it were that version, for testing.
+
+An update downloads the release's SocksSetup.exe and runs it with /SILENT. The
+installer closes Socks, replaces its files (never the database or timesheets) and,
+with /reopen=window or /reopen=cmd, opens that program again.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..constants.version import VERSION
+from . import places
+
+REPO = "ShawnEvans77/Socks"
+_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
+_DOWNLOADS = f"https://github.com/{REPO}/releases/download/"
+_INSTALLER = "SocksSetup.exe"
+_VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
+_FOLDER = "socks-update-"
+
+
+class UpdateError(Exception):
+    """Something to tell the person; Socks itself keeps working."""
+
+
+@dataclass(frozen=True)
+class Release:
+    version: str
+    installer: str
+    size: int
+    page: str
+
+
+def current() -> str:
+    return os.environ.get("SOCKS_PRETEND_VERSION", "").strip() or VERSION
+
+
+def asks() -> bool:
+    return places.PACKAGED or bool(os.environ.get("SOCKS_PRETEND_VERSION", "").strip())
+
+
+def _number(version: str) -> tuple[int, int, int] | None:
+    found = _VERSION.fullmatch(version.strip()) if isinstance(version, str) else None
+    return tuple(int(part) for part in found.groups()) if found else None
+
+
+def _open(url: str, timeout: float):
+    request = urllib.request.Request(url, headers={"User-Agent": "Socks", "Accept": "application/vnd.github+json"})
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
+def _ask(timeout: float) -> Release | None:
+    try:
+        with _open(_LATEST, timeout) as response:
+            latest = json.load(response)
+        version = latest["tag_name"]
+        newest, ours = _number(version), _number(current())
+        if newest is None or ours is None or newest <= ours:
+            return None
+        for asset in latest["assets"]:
+            url = asset["browser_download_url"]
+            # Only ever the installer from this project's own releases.
+            if asset["name"] == _INSTALLER and isinstance(url, str) and url.startswith(_DOWNLOADS):
+                return Release(version.lstrip("v"), url, int(asset["size"]), str(latest["html_url"]))
+    except Exception:  # offline, timed out, rate limited, odd answer: nothing newer
+        pass
+    return None
+
+
+_lock = threading.Lock()
+_answer: list[Release | None] = []
+
+
+def newer(timeout: float = 4) -> Release | None:
+    """The newest release when it is newer than this copy, asked once per start."""
+    if not asks():
+        return None
+    with _lock:
+        if not _answer:
+            _answer.append(_ask(timeout))
+        return _answer[0]
+
+
+def _clear_old_downloads() -> None:
+    """The installer of the last update, now done with. One less than an hour old may still be running."""
+    for folder in Path(tempfile.gettempdir()).glob(_FOLDER + "*"):
+        try:
+            if time.time() - folder.stat().st_mtime > 3600:
+                shutil.rmtree(folder, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def _start() -> None:
+    _clear_old_downloads()
+    newer()
+
+
+def check_soon() -> None:
+    """Ask in the background, so the answer is ready before anyone looks."""
+    if asks():
+        threading.Thread(target=_start, daemon=True).start()
+
+
+def known() -> Release | None:
+    """The answer if it has come back, without waiting for it."""
+    return _answer[0] if _answer else None
+
+
+def forget() -> None:
+    with _lock:
+        _answer.clear()
+
+
+def download(release: Release) -> Path:
+    folder = Path(tempfile.mkdtemp(prefix=_FOLDER))
+    path = folder / _INSTALLER
+    try:
+        with _open(release.installer, 30) as response, path.open("wb") as file:
+            while chunk := response.read(1 << 16):
+                file.write(chunk)
+    except Exception as exc:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise UpdateError("Couldn't download the update. Check the internet connection and try again.") from exc
+    with path.open("rb") as file:
+        start = file.read(2)
+    if path.stat().st_size != release.size or start != b"MZ":
+        shutil.rmtree(folder, ignore_errors=True)
+        raise UpdateError("The update didn't download properly. Try again.")
+    # Left for the installer, which is still running when Socks closes. The next start clears it.
+    return path
+
+
+def start_installer(path: Path, reopen: str) -> None:
+    """Hand over to the installer. The caller should close right after."""
+    if sys.platform != "win32":
+        raise UpdateError("Updates only install on Windows.")
+    if reopen not in ("window", "cmd"):
+        raise ValueError(reopen)
+    try:
+        subprocess.Popen(
+            [str(path), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/reopen={reopen}"],
+            close_fds=True,
+        )
+    except OSError as exc:
+        raise UpdateError("Couldn't start the update. Try again.") from exc
