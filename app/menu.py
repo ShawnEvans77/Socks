@@ -78,8 +78,10 @@ def _show() -> None:
 def main() -> None:
     SocksDatabase().ensure_schema()
     timesheet.get_ready()
-    # Offline, this finds nothing and the menu never mentions it.
+    # Offline, this finds nothing and the menu never mentions it. The first
+    # menu waits a second for the answer, so a new version shows straight away.
     updates.check_soon()
+    updates.wait(1)
     while True:
         _show()
         choice = input(color("  ▶ Type a number and press Enter: ", Color.CYAN)).strip().casefold()

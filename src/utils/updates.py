@@ -86,6 +86,7 @@ def _ask(timeout: float) -> Release | None:
 
 _lock = threading.Lock()
 _answer: list[Release | None] = []
+_answered = threading.Event()
 
 
 def newer(timeout: float = 4) -> Release | None:
@@ -95,6 +96,7 @@ def newer(timeout: float = 4) -> Release | None:
     with _lock:
         if not _answer:
             _answer.append(_ask(timeout))
+            _answered.set()
         return _answer[0]
 
 
@@ -119,6 +121,13 @@ def check_soon() -> None:
         threading.Thread(target=_start, daemon=True).start()
 
 
+def wait(seconds: float) -> Release | None:
+    """Give the check started by check_soon a moment to answer. Offline it gives up quickly."""
+    if asks():
+        _answered.wait(seconds)
+    return known()
+
+
 def known() -> Release | None:
     """The answer if it has come back, without waiting for it."""
     return _answer[0] if _answer else None
@@ -127,6 +136,7 @@ def known() -> Release | None:
 def forget() -> None:
     with _lock:
         _answer.clear()
+        _answered.clear()
 
 
 def download(release: Release) -> Path:

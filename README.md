@@ -114,6 +114,8 @@ Open **Socks Command Line** from the Start menu. It shows this menu:
   ▶ Type a number and press Enter:
 ```
 
+When a new version is out, the menu also shows `u  Update to` and the new number. Type `u` to update; Socks Command Line opens again when it is done.
+
 The first time, type `2`, then `3`, to add yourself. After that, type `1` to make a timesheet.
 
 While making a timesheet, you can type `b` to go back a step or `exit()` to quit.
