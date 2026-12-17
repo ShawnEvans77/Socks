@@ -14,9 +14,9 @@ From 1.4.0 on, Socks shows a gold **update** button when a new version is out. P
 
 From an older version, download the new SocksSetup.exe and open it. Your employees, pay periods and timesheets stay. Then open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add the new dates.
 
-## What's new in 1.6.1
+## What's new in 1.6.2
 
-- The box for picking a pay period is empty now, without the example text.
+- The days the college is closed in spring 2027 are now days off: January 18, February 12, February 15 and May 31. If you already have Socks, open **days off** and press **Restore** to add them.
 
 ## Good to know
 
