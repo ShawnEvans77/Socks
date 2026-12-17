@@ -10,8 +10,12 @@ You can use it as a Windows app or from the command line. Both programs make the
 
 You need Windows 10 or 11. You don't need Python or an administrator password.
 
-1. Open the [latest release](https://github.com/ShawnEvans77/Socks/releases/latest).
-2. Under **Assets**, download **SocksSetup.exe** and open it.
+The easiest way to get Socks is from its website, [socks-download.vercel.app](https://socks-download.vercel.app/).
+
+![The Socks download website](docs/screenshots/download-site.png)
+
+1. Open [socks-download.vercel.app](https://socks-download.vercel.app/) and press **Download for Windows**.
+2. Open **SocksSetup.exe** when it finishes downloading.
 3. If Windows shows a blue "Windows protected your PC" box, press **More info**, then **Run anyway**. Windows shows the box because Socks doesn't have a paid certificate.
 4. Press **Install**, then **Finish**, and Socks opens.
 
@@ -22,7 +26,9 @@ You now have two programs in your Start menu:
 | **Socks** | The app in its own window |
 | **Socks Command Line** | The same app in a terminal |
 
-If you don't want an installer, download **Socks.zip** from the same page. Unzip the whole folder, then open `Socks.exe` or `SocksCmd.exe` inside it.
+If you don't want an installer, press **Other ways to get it** on the website and download **Socks.zip**. Unzip the whole folder, then open `Socks.exe` or `SocksCmd.exe` inside it.
+
+You can also get both files from GitHub. Open the [latest release](https://github.com/ShawnEvans77/Socks/releases/latest) and download **SocksSetup.exe** or **Socks.zip** under **Assets**. The website gives you the same files.
 
 Socks updates itself after this. See [Updates](#updates).
 
@@ -104,7 +110,7 @@ The gear next to it shows your version, the latest release and what's new in it.
 
 ![The gear, with a new version ready](docs/screenshots/gear.png)
 
-Socks only looks for updates when it starts and when you press the gear's button. Without internet, it works as usual and shows no update button. You can also download the new `SocksSetup.exe` from the [latest release](https://github.com/ShawnEvans77/Socks/releases/latest) and open it.
+Socks only looks for updates when it starts and when you press the gear's button. Without internet, it works as usual and shows no update button. You can also download the new `SocksSetup.exe` from [socks-download.vercel.app](https://socks-download.vercel.app/) or the [latest release](https://github.com/ShawnEvans77/Socks/releases/latest) and open it.
 
 New pay periods and days off that come with an update are not added on their own. Open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add them.
 
