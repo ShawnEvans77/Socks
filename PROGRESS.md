@@ -10,7 +10,7 @@ Socks is finished. The latest version is always at https://github.com/ShawnEvans
 
 ## To release a new version
 
-1. Change `VERSION` in `src/constants/version.py`, update `release/notes.md`, and commit.
+1. Change `VERSION` in `src/constants/version.py`, replace the "What's new in X" section of `release/notes.md` with the new version's (keep only one), and commit.
 2. Run these with the new number:
    ```powershell
    git tag v1.5.0
