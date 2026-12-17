@@ -15,6 +15,7 @@ from src.constants.version import VERSION
 from src.utils import places, updates
 from src.utils.database import SocksDatabase
 from src.utils.terminal import Color, color, prepare
+from web import services
 
 
 def _make_timesheet() -> bool:
@@ -39,6 +40,34 @@ def _open_timesheets() -> bool:
     return False
 
 
+def _period_on_pdf() -> bool:
+    guide.Tables.pay_table.forget()
+    pay_table = guide.Tables.pay_table.value
+    samples = services.period_samples(pay_table)
+    console.blank()
+    print(f"  {color('Pay period on the PDF', Color.BOLD)}")
+    for key, sample, chosen in (
+        ("1", samples["dates"], pay_table.prints_dates),
+        ("2", samples["number"], not pay_table.prints_dates),
+    ):
+        now = f"  {color('(now)', Color.YELLOW)}" if chosen else ""
+        print(f"  {color(key, Color.CYAN, Color.BOLD)}  {sample}{now}")
+    console.blank()
+    while True:
+        try:
+            choice = console.prompt("Type 1 or 2", hint="b to go back")
+        except console.BackApp:
+            return False
+        except console.QuitApp:
+            return True
+        if choice in ("1", "2"):
+            break
+        console.warn("Type 1 or 2.")
+    pay_table.db.set_prints_period_dates(choice == "1")
+    console.success("Saved.")
+    return False
+
+
 def _update() -> bool:
     """Download the newest Socks and let its installer take over. True closes this window."""
     release = updates.known()
@@ -59,6 +88,7 @@ _CHOICES = {
     "1": ("Make a timesheet", _make_timesheet),
     "2": ("Employees, pay periods and days off", crud.main),
     "3": ("Open my timesheets folder", _open_timesheets),
+    "4": ("Pay period on the PDF", _period_on_pdf),
 }
 
 
@@ -93,7 +123,7 @@ def main() -> None:
             continue
         if choice not in _CHOICES:
             console.blank()
-            console.warn("Type 1, 2, 3 or q.")
+            console.warn("Type 1, 2, 3, 4 or q.")
             continue
         _, run = _CHOICES[choice]
         if run():  # exit() was typed

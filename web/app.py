@@ -289,6 +289,21 @@ def create_app(
         latest = updates.check_now()
         return _update_json(latest if updates.offers(latest) else None, latest is not None)
 
+    # ── Settings ─────────────────────────────────────────────────────────────
+
+    @app.get("/api/settings")
+    def settings():
+        pay_table = load_pay_table(get_db())
+        return jsonify(periodDates=pay_table.prints_dates, samples=services.period_samples(pay_table))
+
+    @app.post("/api/settings")
+    def save_settings():
+        dates = _body().get("periodDates")
+        if not isinstance(dates, bool):
+            abort(400, "Choose how the pay period prints.")
+        get_db().set_prints_period_dates(dates)
+        return jsonify(periodDates=dates)
+
     @app.get("/api/timesheets")
     def timesheets():
         db = get_db()

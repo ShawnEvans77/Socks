@@ -8,7 +8,7 @@ import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-
 import { ApiError } from './api'
 import { Sock } from './Sock'
 import { Icon, TalkProvider, Trouble } from './ui'
-import { UpdateButton, VersionButton } from './Version'
+import { UpdateButton, SettingsButton } from './Version'
 import { DaysOffPage } from './pages/DaysOff'
 import { EmployeePage } from './pages/Employee'
 import { EmployeesPage } from './pages/Employees'
@@ -69,7 +69,7 @@ function App() {
           <NavLink to="/days-off">days off</NavLink>
         </nav>
         <UpdateButton />
-        <VersionButton />
+        <SettingsButton />
         <ThemeButton />
       </div></header>
       <main id="main" tabIndex={-1}>

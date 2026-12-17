@@ -291,6 +291,24 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(wednesday["times"], ["", "", "", ""])
         self.assertEqual([shift["minutes"] for shift in thursday["shifts"]], [120, 60])
 
+    def test_the_pdf_prints_the_pay_period_the_chosen_way(self):
+        both = {"dates": "1: 04/05/26 - 04/18/26", "number": "1"}
+        self.assertEqual(self.get("/api/settings"), {"periodDates": True, "samples": both})
+        self.make()
+        self.assertIn(both["dates"], self.pdf_text())
+
+        self.post("/api/settings", {"periodDates": False})
+        self.assertFalse(self.get("/api/settings")["periodDates"])
+        marks = [mark.get("text", "") for mark in self.make()["marks"]]
+        self.assertNotIn("04/05/26", self.pdf_text())
+        self.assertIn("1", marks)
+        self.assertNotIn(both["dates"], marks)
+
+        self.post("/api/settings", {"periodDates": "no"}, 400)
+        # Updating Socks keeps the choice.
+        self.db.ensure_schema()
+        self.assertFalse(self.db.prints_period_dates())
+
     def test_timesheet_for_unknown_people_and_periods(self):
         self.get("/api/timesheet?employee=nobody", 404)
         self.assertIsNone(self.get("/api/timesheet?employee=Shawn Evans&period=9")["period"])

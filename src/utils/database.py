@@ -358,6 +358,7 @@ class SocksDatabase:
                 """
             )
             cur.execute("CREATE TABLE IF NOT EXISTS days_off(invalid_dates TEXT)")
+            cur.execute("CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL)")
             cur.execute(
                 f"""
                 CREATE TABLE IF NOT EXISTS employees(
@@ -483,6 +484,19 @@ class SocksDatabase:
                 sorted(unique_pay.values(), key=lambda row: int(row[0])),
             )
             cur.executemany("INSERT INTO days_off(invalid_dates) VALUES(?)", unique_invalid)
+
+    def prints_period_dates(self) -> bool:
+        """Whether the PDF says "22: 12/13/26 - 12/26/26" (the default) or only "22"."""
+        with self.connection() as con:
+            row = con.execute("SELECT value FROM settings WHERE name = 'period_dates'").fetchone()
+        return row is None or row[0] == "1"
+
+    def set_prints_period_dates(self, dates: bool) -> None:
+        with self.connection() as con:
+            con.execute(
+                "INSERT OR REPLACE INTO settings(name, value) VALUES('period_dates', ?)",
+                ("1" if dates else "0",),
+            )
 
     def list_pay_periods(self) -> list[PayPeriod]:
         with self.connection() as con:

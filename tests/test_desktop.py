@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -84,6 +85,16 @@ class StartMenuTests(TempFolder):
         self.assertTrue(guide.Tables.schedule_table.value.get_missed_days("test person"))
         self.run_menu(*who, "n", "q")
         self.assertFalse(guide.Tables.schedule_table.value.get_missed_days("test person"))
+
+    def test_the_pay_period_setting_is_saved_and_shown(self):
+        text = self.run_menu("4", "9", "2", "4", "b", "q")
+        self.assertIn("Saved.", text)
+        self.assertFalse(SocksDatabase().prints_period_dates())
+        shown = re.findall(r"(.*)  \(now\)", re.sub(r"\x1b\[\d+m", "", text))
+        self.assertRegex(shown[0], r"1  \d+: \S+ - \S+$")
+        self.assertRegex(shown[1], r"2  \d+$")
+        self.run_menu("4", "1", "q")
+        self.assertTrue(SocksDatabase().prints_period_dates())
 
     def test_q_in_crud_comes_back_and_exit_leaves(self):
         self.assertEqual(self.run_menu("2", "q", "q").count("Make a timesheet"), 2)

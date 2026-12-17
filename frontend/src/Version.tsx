@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { post, useData, type Update } from './api'
+import { ApiError, post, useData, type Settings, type Update } from './api'
 import { Dialog, Icon, useTalk } from './ui'
 
 declare global {
@@ -50,20 +50,28 @@ export function UpdateButton() {
   )
 }
 
-/** The gear: this version, the latest release and what it brought, and a way to check again. */
-export function VersionButton() {
+/** The gear: this version and its updates, then how the PDF prints the pay period. */
+export function SettingsButton() {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" className="round" aria-label="Version and updates" onClick={() => setOpen(true)}>
+      <button type="button" className="round" aria-label="Settings" onClick={() => setOpen(true)}>
         <Icon name="gear" />
       </button>
-      {open && <VersionPanel onClose={() => setOpen(false)} />}
+      {open && (
+        <Dialog title="Settings" onClose={() => setOpen(false)}>
+          <VersionCheck />
+          <PeriodOnPdf />
+          <div className="actions">
+            <button className="btn" type="button" onClick={() => setOpen(false)}>Done</button>
+          </div>
+        </Dialog>
+      )}
     </>
   )
 }
 
-function VersionPanel({ onClose }: { onClose: () => void }) {
+function VersionCheck() {
   const { data } = useData<Update>('/api/update')
   const [checked, setChecked] = useState<Update | null>(null)
   const [checking, setChecking] = useState(false)
@@ -83,7 +91,7 @@ function VersionPanel({ onClose }: { onClose: () => void }) {
     }
   }
 
-  // Opened before GitHub was asked: ask now, so the latest release shows without a click.
+  // Opened before GitHub was asked: ask now, so a new release shows without a click.
   const unknown = data !== undefined && data.released === null
   useEffect(() => {
     if (unknown) void check()
@@ -91,36 +99,74 @@ function VersionPanel({ onClose }: { onClose: () => void }) {
 
   const newer = shown?.latest ?? null
   return (
-    <Dialog title="Socks" onClose={onClose}>
-      <dl className="versions">
-        <div><dt>This version</dt><dd>{shown?.current ?? '…'}</dd></div>
-        <div className={newer ? 'is-new' : ''}>
-          <dt>Latest release</dt>
-          <dd>{shown?.released ?? (checking || !shown ? '…' : 'Unknown')}</dd>
+    <>
+      <div className="version">
+        <div>
+          <p>Version <b>{shown?.current ?? '…'}</b></p>
+          <div role="status">
+            {newer && <p className="version-new">{newer} is out</p>}
+            {checked?.reached && !newer && <p className="up-to-date"><Icon name="check" />Up to date</p>}
+            {checked && !checked.reached && <p className="wrong">Couldn't reach GitHub.</p>}
+          </div>
         </div>
-      </dl>
-
-      {shown?.released && shown.notes.length > 0 && (
-        <section className="news">
-          <h3>What's new in {shown.released}</h3>
-          <ul>{shown.notes.map((line) => <li key={line}>{line}</li>)}</ul>
-        </section>
-      )}
-
-      {checked && !checked.reached && <p className="alert" role="alert">Couldn't reach GitHub.</p>}
-      {checked?.reached && !newer && <p className="up-to-date" role="status"><Icon name="check" />Up to date</p>}
-
-      <div className="actions">
-        <button className="link" type="button" onClick={onClose}>Close</button>
-        <button className={`btn${newer ? '' : ' go'}`} type="button" disabled={checking || busy} onClick={check}>
-          {checking ? 'Checking…' : 'Check for updates'}
-        </button>
-        {newer && (
+        {newer ? (
           <button className="btn go" type="button" disabled={busy} onClick={() => install(newer, shown?.page ?? null)}>
             {busy ? 'Updating…' : `Update to ${newer}`}
           </button>
+        ) : (
+          <button className="btn go" type="button" disabled={checking} onClick={check}>
+            {checking ? 'Checking…' : 'Check for updates'}
+          </button>
         )}
       </div>
-    </Dialog>
+
+      {newer && shown && shown.notes.length > 0 && (
+        <section className="news">
+          <h3>What's new in {newer}</h3>
+          <ul>{shown.notes.map((line) => <li key={line}>{line}</li>)}</ul>
+        </section>
+      )}
+    </>
+  )
+}
+
+/** Saved as soon as one is picked. */
+function PeriodOnPdf() {
+  const { data, error } = useData<Settings>('/api/settings')
+  const [picked, setPicked] = useState<boolean | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState('')
+  const dates = picked ?? data?.periodDates
+
+  async function pick(next: boolean) {
+    const before = dates ?? null
+    setPicked(next)
+    setProblem('')
+    setSaving(true)
+    try {
+      await post('/api/settings', { periodDates: next })
+    } catch (refused) {
+      setPicked(before)
+      setProblem(refused instanceof ApiError ? refused.message : "Couldn't save that.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const trouble = problem || error?.message
+  return (
+    <fieldset className="print-as">
+      <legend>Pay period on the PDF</legend>
+      {data && ([[true, 'Number and dates', data.samples.dates], [false, 'Number only', data.samples.number]] as const).map(([value, label, sample]) => (
+        <label key={label}>
+          <span className="print-name">
+            <input type="radio" name="print-as" checked={dates === value} disabled={saving} onChange={() => pick(value)} />
+            {label}
+          </span>
+          <span className="print-sample"><b>PAYROLL PERIOD:</b><span>{sample}</span></span>
+        </label>
+      ))}
+      {trouble && <p className="alert" role="alert">{trouble}</p>}
+    </fieldset>
   )
 }

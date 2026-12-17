@@ -73,6 +73,11 @@ class FakePayTable:
     def end_date_string(self, _pay_period):
         return self.dates[-1].strftime("%m/%d/%y")
 
+    def period_label(self, pay_period):
+        return (
+            f"{pay_period}: {self.start_date_string(pay_period)} - {self.end_date_string(pay_period)}"
+        )
+
     def due_date_string(self, _pay_period):
         return self.due
 

@@ -12,6 +12,7 @@ class PayTable:
         if ensure_schema:
             self.db.ensure_schema()
 
+        self.prints_dates = self.db.prints_period_dates()
         periods = self.db.list_pay_periods()
         self.pay_dict = {
             int(period.pay_period): (
@@ -61,6 +62,15 @@ class PayTable:
 
     def end_date_string(self, pay_period: int) -> str:
         return self.dated_str(self.pay_dict[int(pay_period)][1])
+
+    def period_label(self, pay_period: int, dates: bool | None = None) -> str:
+        """The pay period as the PDF prints it. Follows the setting unless told."""
+        if not (self.prints_dates if dates is None else dates):
+            return str(int(pay_period))
+        return (
+            f"{int(pay_period)}: {self.start_date_string(pay_period)} - "
+            f"{self.end_date_string(pay_period)}"
+        )
 
     def due_date_string(self, pay_period: int) -> str:
         return self.payment_dict[int(pay_period)][0]

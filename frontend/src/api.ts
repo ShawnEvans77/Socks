@@ -115,6 +115,12 @@ export interface Update {
   reached: boolean
 }
 
+/** How the PDF prints the pay period, and this period both ways. */
+export interface Settings {
+  periodDates: boolean
+  samples: { dates: string; number: string }
+}
+
 /** Anything a refused request can say. Keys in dayErrors are day numbers. */
 export interface Refusal {
   error?: string

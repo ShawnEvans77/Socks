@@ -278,16 +278,11 @@ class SheetWriter:
         self.update_field(first_name_field, self.first_name.capitalize())
 
     def write_pay_period(self):
-        """Write the pay period and its date range."""
-        pay_table = self.pay_table
+        """Write the pay period, with its dates unless the settings say only the number."""
         pay_period_field = SheetWriter.txt_field(
             guide.Indices.pay_period_index.value
         )
-        pay_period_string = (
-            f"{self.pay_period}: {pay_table.start_date_string(self.pay_period)} - "
-            f"{pay_table.end_date_string(self.pay_period)}"
-        )
-        self.update_field(pay_period_field, pay_period_string)
+        self.update_field(pay_period_field, self.pay_table.period_label(self.pay_period))
 
     def write_department(self):
         """Write the employee's department."""

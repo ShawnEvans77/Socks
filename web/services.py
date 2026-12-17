@@ -348,6 +348,19 @@ def summarize(days: list[Day], changes: Changes) -> Summary:
     return Summary(week_totals, sum(week_totals))
 
 
+def period_samples(pay_table) -> dict[str, str]:
+    """This pay period (or the last one there is) both ways the PDF can print it."""
+    periods = pay_table.get_pay_dict()
+    number = current_pay_period(pay_table) or max(
+        periods, key=lambda each: periods[each][0], default=None)
+    if number is None:
+        return {"dates": "22: 12/13/26 - 12/26/26", "number": "22"}
+    return {
+        "dates": pay_table.period_label(number, dates=True),
+        "number": pay_table.period_label(number, dates=False),
+    }
+
+
 def generate_timesheet(
     template_pdf, employee, pay_period: int, pay_table, schedule_table, changes: Changes
 ) -> tuple[bytes, list[dict]]:
