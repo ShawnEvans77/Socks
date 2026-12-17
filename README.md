@@ -90,7 +90,7 @@ Changes only apply to the timesheet you are making. Your saved schedule stays th
 
 ![The pay periods page](docs/screenshots/pay-periods.png)
 
-**days off** is a calendar of days the college is closed. Click a day to add or remove it. Scheduled hours on a day off are left off the timesheet, unless you record that you worked that day.
+**days off** is a calendar of days the college is closed. Socks already comes with the college's closed days as days off, so you don't have to add those. If your office is closed on another day, add it here before you make that pay period's timesheet, so Socks knows not to count it. Click a day to add or remove it. Scheduled hours on a day off are left off the timesheet, unless you record that you worked that day.
 
 ![The days off calendar](docs/screenshots/days-off.png)
 
