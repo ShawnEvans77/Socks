@@ -26,7 +26,7 @@ You now have two programs in your Start menu:
 | **Socks** | The app in its own window |
 | **Socks Command Line** | The same app in a terminal |
 
-If you don't want an installer, press **Other ways to get it** on the website and download **Socks.zip**. Unzip the whole folder, then open `Socks.exe` or `SocksCmd.exe` inside it.
+If you don't want an installer, open the website's [download page](https://socks-download.vercel.app/download), pick **Portable folder** and download **Socks.zip**. Unzip the whole folder, then open `Socks.exe` or `SocksCmd.exe` inside it.
 
 You can also get both files from GitHub. Open the [latest release](https://github.com/ShawnEvans77/Socks/releases/latest) and download **SocksSetup.exe** or **Socks.zip** under **Assets**. The website gives you the same files.
 
