@@ -16,21 +16,14 @@ from werkzeug.exceptions import HTTPException
 
 from src import calendar_view, services
 from src.constants.payroll import DEFAULT_PAY_RATE, FIRST_PAY_PERIOD, LAST_PAY_PERIOD
-from src.constants.schedule import WEEKDAYS
 from src.objects.pay_table import PayTable
-from src.objects.schedule_table import ScheduleTable
 from src.utils import places, updates
 from src.utils.database import (
     DatabaseError,
     SocksDatabase,
     ValidationError,
     create_from_starter,
-    parse_department,
-    parse_dept_number,
-    parse_emplid,
-    parse_extension,
     parse_pay_period,
-    parse_pay_rate,
     parse_year,
     read_starter,
 )
@@ -48,14 +41,6 @@ _FILE_TYPES = {
     ".pdf": "application/pdf",
 }
 _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
-
-
-def _day_date(value: str, known_year: int | None = None) -> str:
-    """"Mon, Dec 14" from a stored date, with the year when it isn't the known one (this year)."""
-    date = calendar_view.to_date(value)
-    if date is None:
-        return value
-    return f"{date:%a}, {calendar_view.short_date(date, known_year or dt.date.today().year)}"
 
 
 def _body() -> dict:
@@ -173,17 +158,6 @@ def create_app(
             abort(404, "That person isn't in Socks.")
         return employee
 
-    def _period_view(pay_table: PayTable, number: int, today: dt.date) -> dict:
-        start, end = (day.date() for day in pay_table.get_pay_dict()[number])
-        due = calendar_view.to_date(pay_table.due_date_string(number))
-        return {
-            "number": number,
-            "start": start.isoformat(),
-            "range": calendar_view.date_range(start, end, today.year),
-            "due": _day_date(pay_table.due_date_string(number)),
-            "daysLeft": (due - today).days if due else None,
-        }
-
     def _valid_period(pay_table: PayTable, raw: str | None) -> int | None:
         raw = (raw or "").strip()
         if raw.isascii() and raw.isdigit() and pay_table.has_pay_period(raw):
@@ -192,71 +166,21 @@ def create_app(
 
     # ── Home ─────────────────────────────────────────────────────────────────
 
-    def saved_timesheets() -> list[dict]:
-        return [
-            {"file": path.name, "version": int(saved)}
-            for path, saved in services.saved_timesheets(app.config["OUTPUT_DIR"])
-        ]
-
-    def _describe_saved(sheets: list[dict], employees, pay_table: PayTable, today: dt.date):
-        """Work out whose timesheet each saved PDF is, and for which period.
-
-        Names from version 1.1 and earlier hold only a last name and a period number,
-        and numbers come round again every year, so for those a match also needs a save
-        date near the period and exactly one employee with that file name.
-        """
-        owners: dict[str, list[tuple[str, int]]] = {}
-        old_names = set()
-        ranges = pay_table.get_pay_dict()
-        for number in ranges:
-            for employee in employees:
-                name = services.timesheet_file_name(employee.name, number, ranges[number][0])
-                old_name = services.old_timesheet_file_name(employee.name, number).casefold()
-                old_names.add(old_name)
-                for each in (name.casefold(), old_name):
-                    owners.setdefault(each, []).append((employee.name, number))
-        for sheet in sheets:
-            sheet["owner"], sheet["range"], sheet["number"] = "", "", None
-            matches = owners.get(sheet["file"].casefold(), [])
-            if not matches:
-                continue
-            start, end = ranges[matches[0][1]]
-            days_apart = abs((dt.datetime.fromtimestamp(sheet["version"]) - start).days)
-            if sheet["file"].casefold() in old_names and days_apart > 180:
-                continue
-            sheet["range"] = calendar_view.date_range(start.date(), end.date(), today.year)
-            sheet["number"] = matches[0][1]
-            if len(matches) == 1:
-                sheet["owner"] = matches[0][0]
-        return sheets
-
     @app.get("/api/home")
     def home():
         db = get_db()
         pay_table = load_pay_table(db)
         everyone = db.list_employees()
         today = dt.date.today()
-        periods = pay_table.get_pay_dict()
-        numbers = sorted(periods, key=lambda number: periods[number][0])
         current = services.current_pay_period(pay_table, today)
-
         shown = _valid_period(pay_table, request.args.get("period")) or current
-        period = still_due = None
-        if shown is not None:
-            period = _period_view(pay_table, shown, today)
-            spot = numbers.index(shown)
-            # A period's timesheet is due after it ends, once the next has begun.
-            if shown == current and spot:
-                last = _period_view(pay_table, numbers[spot - 1], today)
-                if last["daysLeft"] is not None and last["daysLeft"] >= 0:
-                    still_due = last
 
         return jsonify(
             employees=[_employee_json(employee) for employee in everyone],
-            period=period,
+            period=services.period_view(pay_table, shown, today) if shown else None,
             current=current,
-            hasPeriods=bool(numbers),
-            stillDue=still_due,
+            hasPeriods=bool(pay_table.get_pay_dict()),
+            stillDue=services.still_due(pay_table, today) if shown == current else None,
         )
 
     def _update_json(release, reached: bool):
@@ -300,33 +224,10 @@ def create_app(
     def timesheets():
         db = get_db()
         pay_table = load_pay_table(db)
-        sheets = _describe_saved(
-            saved_timesheets(), db.list_employees(), pay_table, dt.date.today())
-        # The newest pay period first, and files that can't be placed last.
-        starts = {number: start for number, (start, _end) in pay_table.get_pay_dict().items()}
-        sheets.sort(key=lambda sheet: starts.get(sheet["number"], dt.datetime.min), reverse=True)
-        return jsonify(timesheets=sheets)
+        return jsonify(timesheets=services.describe_timesheets(
+            app.config["OUTPUT_DIR"], db.list_employees(), pay_table, dt.date.today()))
 
     # ── Timesheet ────────────────────────────────────────────────────────────
-
-    def _period_choices(pay_table: PayTable) -> list[dict]:
-        """Every pay period, newest first."""
-        today = dt.date.today()
-        current = services.current_pay_period(pay_table, today)
-        periods = pay_table.get_pay_dict()
-        numbers = sorted(periods, key=lambda number: periods[number][0])
-
-        def choice(number):
-            # The list runs across years, so both dates always say their year.
-            start, end = (day.date() for day in periods[number])
-            return {
-                **_period_view(pay_table, number, today),
-                "range": " to ".join(calendar_view.short_date(day, 0) for day in (start, end)),
-                "due": _day_date(pay_table.due_date_string(number), end.year),
-                "now": number == current,
-            }
-
-        return [choice(number) for number in reversed(numbers)]
 
     def _day_json(day: services.Day) -> dict:
         works = day.works_by_default
@@ -357,8 +258,8 @@ def create_app(
         days = services.build_days(pay_table, employee.schedule, number) if number else []
         return jsonify(
             employee=_employee_json(employee),
-            period=_period_view(pay_table, number, dt.date.today()) if number else None,
-            choices=_period_choices(pay_table),
+            period=services.period_view(pay_table, number, dt.date.today()) if number else None,
+            choices=services.period_choices(pay_table, dt.date.today()),
             days=[_day_json(day) for day in days],
         )
 
@@ -381,11 +282,10 @@ def create_app(
             else services.apply_answers(days, data.get("answers"))
         )
 
-        schedule_table = ScheduleTable(db, ensure_schema=False)
         emplid_error = ""
         if not employee.emplid:
             try:
-                schedule_table.set_emplid(employee.name, _text(data, "emplid"))
+                db.set_employee_emplid(employee.name, _text(data, "emplid"))
             except DatabaseError as exc:
                 emplid_error = str(exc)
             else:
@@ -395,35 +295,28 @@ def create_app(
         if emplid_error or day_errors:
             return jsonify(emplidError=emplid_error, dayErrors=day_errors), 422
 
-        file_name = services.timesheet_file_name(
-            employee.name, number, pay_table.get_pay_dict()[number][0])
         try:
-            pdf, marks = services.generate_timesheet(
-                app.config["TEMPLATE_PDF"], employee, number, pay_table, schedule_table, changes,
+            made = services.make_timesheet(
+                db, pay_table, employee, number, days, changes,
+                app.config["TEMPLATE_PDF"], app.config["OUTPUT_DIR"],
             )
+        except services.SaveError as exc:
+            abort(500, str(exc))
         except (ValueError, DatabaseError, OSError) as exc:
             return jsonify(
                 error=f"Couldn't make the timesheet. {exc}",
                 fixSchedule=isinstance(exc, ValidationError),
             ), 500
 
-        try:
-            app.config["OUTPUT_DIR"].mkdir(parents=True, exist_ok=True)
-            (app.config["OUTPUT_DIR"] / file_name).write_bytes(pdf)
-        except OSError:
-            abort(500, f"Couldn't save {file_name}. If it's open in another program, "
-                       "close it and try again.")
-
-        summary = services.summarize(days, changes)
         return jsonify(
             employee=employee.name,
-            period=_period_view(pay_table, number, dt.date.today()),
-            total=summary.total,
-            weeks=summary.week_totals,
-            payday=_day_date(pay_table.pay_date_string(number)),
-            file=file_name,
+            period=services.period_view(pay_table, number, dt.date.today()),
+            total=made.summary.total,
+            weeks=made.summary.week_totals,
+            payday=calendar_view.day_date(pay_table.pay_date_string(number)),
+            file=made.path.name,
             version=int(time.time()),
-            marks=marks,
+            marks=made.marks,
         )
 
     @app.get("/timesheets/<path:file_name>")
@@ -438,7 +331,7 @@ def create_app(
         file_name = _body().get("file")
         # Only delete a PDF that is listed directly in the output folder, so a
         # crafted name can never reach anything outside it.
-        if file_name not in [sheet["file"] for sheet in saved_timesheets()]:
+        if file_name not in [path.name for path, _ in services.saved_timesheets(app.config["OUTPUT_DIR"])]:
             abort(404, "That timesheet doesn't exist anymore.")
         try:
             (app.config["OUTPUT_DIR"] / file_name).unlink()
@@ -463,99 +356,22 @@ def create_app(
             },
         )
 
-    def _read_employee(data: dict, everyone, employee=None):
-        """Check every field at once. Returns (values, errors, day_errors)."""
-        values, errors, day_errors = {"schedule": []}, {}, {}
-
-        def check(key, parse):
-            try:
-                values[key] = parse(_text(data, key))
-            except ValidationError as exc:
-                errors[key] = str(exc)
-
-        if employee is not None and not employee.emplid and not _text(data, "emplid"):
-            values["emplid"] = None  # saved without one, and can stay that way
-        else:
-            check("emplid", parse_emplid)
-            if any(
-                other.emplid == values.get("emplid")
-                for other in everyone if other.emplid and other is not employee
-            ):
-                errors["emplid"] = (
-                    f"EMPLID {values['emplid']} is already assigned to another employee."
-                )
-        check("payRate", parse_pay_rate)
-        check("department", parse_department)
-        check("deptNumber", parse_dept_number)
-        check("extension", parse_extension)
-
-        rows = data.get("schedule")
-        if not isinstance(rows, list) or len(rows) != len(WEEKDAYS) or not all(
-            isinstance(row, list) and len(row) == 4 and all(isinstance(text, str) for text in row)
-            for row in rows
-        ):
+    def _save_employee(data: dict, employee=None):
+        if not services.is_schedule(data.get("schedule")):
             abort(400, "The schedule couldn't be read.")
-        for weekday, row in enumerate(rows):
-            try:
-                values["schedule"].append(services.parse_intervals(*row))
-            except ValidationError as exc:
-                day_errors[weekday] = str(exc)
-        return values, errors, day_errors
-
-    def _read_name(data: dict, everyone, errors: dict, employee=None) -> str:
-        first, last = _text(data, "first"), _text(data, "last")
-        name = " ".join(f"{first} {last}".split())
-        if employee is not None and name == employee.name:
-            return name  # unchanged, even if it was saved as a single word
-        if not first:
-            errors["first"] = "Type a first name."
-        if not last:
-            errors["last"] = "Type a last name."
-        if first and last and services.find_employee(everyone, name) not in (None, employee):
-            errors["first"] = f"{name} already exists."
-        return name
+        name, errors, day_errors = services.save_employee(get_db(), data, employee)
+        if errors or day_errors:
+            return jsonify(errors=errors, dayErrors=day_errors), 422
+        return jsonify(message="Saved." if employee else f"{name} added.")
 
     @app.post("/api/employees/add")
     def create_employee():
-        data = _body()
-        db = get_db()
-        everyone = db.list_employees()
-        values, errors, day_errors = _read_employee(data, everyone)
-
-        name = _read_name(data, everyone, errors)
-
-        if not errors and not day_errors:
-            try:
-                db.create_employee(
-                    name, values["schedule"], values["emplid"], values["payRate"],
-                    values["department"], values["deptNumber"], values["extension"],
-                )
-            except DatabaseError as exc:
-                errors["first"] = str(exc)
-        if errors or day_errors:
-            return jsonify(errors=errors, dayErrors=day_errors), 422
-        return jsonify(message=f"{name} added.")
+        return _save_employee(_body())
 
     @app.post("/api/employees/edit")
     def update_employee():
         data = _body()
-        db = get_db()
-        everyone = db.list_employees()
-        employee = _find_employee(everyone, _text(data, "name"))
-        values, errors, day_errors = _read_employee(data, everyone, employee)
-        new_name = _read_name(data, everyone, errors, employee)
-
-        if not errors and not day_errors:
-            try:
-                db.update_employee(
-                    employee.name, new_name, values["schedule"], values["emplid"], values["payRate"],
-                    values["department"], values["deptNumber"], values["extension"],
-                )
-            except DatabaseError as exc:
-                errors["emplid" if str(exc).startswith("EMPLID") else "first"] = str(exc)
-        if errors or day_errors:
-            return jsonify(errors=errors, dayErrors=day_errors), 422
-        return jsonify(message="Saved.")
+        return _save_employee(data, _find_employee(get_db().list_employees(), _text(data, "name")))
 
     @app.post("/api/employees/delete")
     def delete_employee():
@@ -656,13 +472,13 @@ def create_app(
     @app.post("/api/days-off/add")
     def add_day_off():
         added = get_db().create_invalid_date(services.date_from_input(_text(_body(), "date")))
-        return jsonify(message=f"{_day_date(added)} is a day off.")
+        return jsonify(message=f"{calendar_view.day_date(added)} is a day off.")
 
     @app.post("/api/days-off/delete")
     def delete_day_off():
         date = services.date_from_input(_text(_body(), "date"))
         get_db().delete_invalid_date(date)
-        return jsonify(message=f"{_day_date(date)} is not a day off anymore.")
+        return jsonify(message=f"{calendar_view.day_date(date)} is not a day off anymore.")
 
     @app.post("/api/days-off/restore")
     def restore_days_off():

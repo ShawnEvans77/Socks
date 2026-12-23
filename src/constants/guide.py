@@ -1,4 +1,3 @@
-from ..objects import pay_table as pt, schedule_table as st
 from enum import Enum
 
 class Indices(Enum):
@@ -30,25 +29,3 @@ class Indices(Enum):
     week_one_hours_worked = (45, 46, 47, 48, 49, 50, 51)
     week_two_hours_worked = (79, 108, 109, 110, 111, 112, 113)
     hours_worked_indices = week_one_hours_worked + week_two_hours_worked
-
-class LazyTable:
-    """A table that opens the database the first time its ``value`` is read."""
-
-    def __init__(self, load):
-        self._load = load
-        self._value_ = None
-
-    @property
-    def value(self):
-        if self._value_ is None:
-            self._value_ = self._load()
-        return self._value_
-
-    def forget(self):
-        """Load it again from the database the next time it is read."""
-        self._value_ = None
-
-class Tables:
-    """The terminal app's tables. The web app never touches these."""
-    pay_table = LazyTable(pt.PayTable)
-    schedule_table = LazyTable(st.ScheduleTable)

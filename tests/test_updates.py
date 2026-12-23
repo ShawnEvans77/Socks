@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 from tests.support import SocksDatabase
 
-from app import menu
 from src.constants import filenames
 from src.utils import updates
 from web.app import create_app
@@ -167,27 +166,6 @@ class UpdateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             updates.start_installer(Path("C:/x/SocksSetup.exe"), "anything")
 
-    def test_the_menu_offers_an_update_only_when_there_is_one(self):
-        self.assertFalse(menu._update())
-        self.ask(answer())
-        with patch.object(updates, "download", return_value=Path("SocksSetup.exe")), \
-                patch.object(updates, "start_installer") as start, patch("builtins.print"):
-            self.assertTrue(menu._update())
-        start.assert_called_once_with(Path("SocksSetup.exe"), reopen="cmd")
-
-    def test_the_first_menu_already_offers_the_update(self):
-        def slow(*_):
-            time.sleep(0.2)
-            return answer()
-
-        printed = io.StringIO()
-        with patch.object(updates, "_open", side_effect=slow), \
-                patch.object(updates, "_clear_old_downloads"), \
-                patch.object(menu.timesheet, "get_ready"), \
-                patch("builtins.input", side_effect=["q"]), patch("sys.stdout", printed):
-            menu.main()
-        self.assertIn("Update to 9.0.0", printed.getvalue())
-
     def test_waiting_gives_up_when_github_is_slow(self):
         def slower(*_):
             time.sleep(1)
@@ -200,13 +178,6 @@ class UpdateTests(unittest.TestCase):
             self.assertIsNone(updates.wait(0.1))
             self.assertLess(time.monotonic() - started, 0.5)
             self.assertEqual(updates.wait(3).version, "9.0.0")
-
-    def test_the_menu_keeps_going_when_the_download_fails(self):
-        self.ask(answer())
-        with patch.object(updates, "download", side_effect=updates.UpdateError("No.")), \
-                patch.object(updates, "start_installer") as start, patch("builtins.print"):
-            self.assertFalse(menu._update())
-        start.assert_not_called()
 
 
 class UpdateRouteTests(unittest.TestCase):

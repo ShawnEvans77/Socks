@@ -10,18 +10,17 @@ The first time, press **start**, then **add employee**, and type your name, EMPL
 
 ## Updating from an older version
 
-From 1.4.0 on, Socks shows a gold **update** button when a new version is out. Press it and Socks updates itself and opens again. In Socks Command Line, type `u` in the start menu.
+From 1.4.0 on, Socks shows a gold **update** button when a new version is out. Press it and Socks updates itself and opens again. In Socks Command Line, type `/update`, or `u` in versions before 1.8.0.
 
 From an older version, download the new SocksSetup.exe and open it. Your employees, pay periods and timesheets stay. Then open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add the new dates.
 
-## What's new in 1.7.1
+## What's new in 1.8.0
 
-- Timesheets are made faster.
-- Hours are right for split shifts at times like 2:10, and totals never show long decimals.
-- Names like McDonald and Mary Ann print with their capitals.
-- A pay rate typed with a comma, like 9,50, is no longer saved as $950.
-- A new or changed pay period has to start on a Sunday, to match the form.
-- Fixed the start and theme buttons in two rare cases.
+- Socks Command Line is all new: a full screen app with your sock, that works with the keyboard or the mouse.
+- Type a name to make a timesheet, or `/` for employees, pay periods, days off, timesheets and settings.
+- See the whole pay period at once and change only the days that were different. The hours add up as you go.
+- Type a day's hours on one line, like 9-5 or 9-12, 1-5.
+- Make a timesheet with one command, `SocksCmd make "your name"`, from a terminal opened in the folder Socks is installed in.
 
 ## Good to know
 

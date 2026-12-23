@@ -34,6 +34,14 @@ def date_range(start: dt.date, end: dt.date, this_year: int) -> str:
     return f"{start_text} to {short_date(end, this_year)}"
 
 
+def day_date(value: str, known_year: int | None = None) -> str:
+    """"Mon, Dec 14" from a stored date, with the year when it isn't the known one (this year)."""
+    date = to_date(value)
+    if date is None:
+        return value
+    return f"{date:%a}, {short_date(date, known_year or dt.date.today().year)}"
+
+
 # Pay periods
 
 def next_period_defaults(periods, first: int, last: int) -> dict[str, str]:

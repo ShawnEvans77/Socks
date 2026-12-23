@@ -8,7 +8,6 @@ import re
 from dataclasses import dataclass
 
 NOON = 12 * 60
-HINT = "such as 9, 930, 2:15p or noon"
 FORMAT = "Times are written like 2 PM or 9:30 AM."
 
 
@@ -77,6 +76,23 @@ def read_shift(start_text: str, end_text: str) -> tuple[str, str]:
     if not end.sure and finish <= begin:
         finish += NOON
     return _stored(begin), _stored(finish)
+
+
+SHIFTS_FORMAT = "Hours are written like 9 to 5, or 9 to 12, 1 to 5."
+
+
+def read_shifts(text: str) -> list[tuple[str, str]]:
+    """A whole day typed on one line: "9-5" or "9 to 12, 1 to 5". Blank is no shifts."""
+
+    if not text.strip():
+        return []
+    shifts = []
+    for part in re.split(r",|;|and|then", text.casefold()):
+        ends = [end.strip() for end in re.split(r"-|\u2013|to", part)]
+        if len(ends) != 2 or not all(ends):
+            raise ValueError(SHIFTS_FORMAT)
+        shifts.append(read_shift(*ends))
+    return shifts
 
 
 def _stored(minutes: int) -> str:
