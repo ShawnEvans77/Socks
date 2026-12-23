@@ -13,6 +13,7 @@ from tests.support import (
     SheetWriter,
     filenames,
     guide,
+    use_guide_tables,
     weekly_schedule,
 )
 from src.objects import sheet_writer
@@ -22,27 +23,23 @@ TEMPLATE = str(Path(filenames.asset_folder) / filenames.pdf_input_folder / filen
 
 
 class PdfFeatureTests(unittest.TestCase):
-    def make_writer(
-        self, pay_table=None, schedule_table=None, emplid="90000001", last="evans", first="shawn",
-    ):
-        return SheetWriter(
-            TEMPLATE, last, first, 1, emplid,
-            pay_table or FakePayTable(), schedule_table or FakeScheduleTable(),
-        )
+    def make_writer(self, emplid="90000001", last="evans", first="shawn"):
+        return SheetWriter(TEMPLATE, last, first, 1, emplid)
 
     def test_emplid_is_required_and_numeric(self):
         for emplid in ("", "abc", "１２３"):
             with self.subTest(emplid=emplid), self.assertRaises(ValueError):
-                self.make_writer(emplid=emplid)
+                self.make_writer(emplid)
 
     def test_ca_checkbox_is_selected_in_form_before_flattening(self):
-        sheet = self.make_writer()
-        sheet.write_ca_checkbox()
-        checkbox = next(
-            annotation.get_object()
-            for annotation in sheet.page.get("/Annots", [])
-            if annotation.get_object().get("/T") == "CheckBox1[0]"
-        )
+        with use_guide_tables(pay_table=FakePayTable()):
+            sheet = self.make_writer()
+            sheet.write_ca_checkbox()
+            checkbox = next(
+                annotation.get_object()
+                for annotation in sheet.page.get("/Annots", [])
+                if annotation.get_object().get("/T") == "CheckBox1[0]"
+            )
         self.assertEqual(str(checkbox.get("/V")), "/1")
 
     def test_split_shift_pdf_has_visible_labels_and_is_not_editable(self):
@@ -52,9 +49,10 @@ class PdfFeatureTests(unittest.TestCase):
         schedule_table = FakeScheduleTable(
             schedule=schedule, department="Math Department", dept_number="700-72", extension="0042")
 
-        sheet = self.make_writer(pay_table, schedule_table)
-        with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
-            sheet.write_timesheet()
+        with use_guide_tables(pay_table, schedule_table):
+            sheet = self.make_writer()
+            with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
+                sheet.write_timesheet()
 
         meal_field = SheetWriter.txt_field(guide.Indices.meal_period_indices.value[4])
         self.assertIn(call(meal_field, ""), update_field.call_args_list)
@@ -98,9 +96,10 @@ class PdfFeatureTests(unittest.TestCase):
             "Shawn Evans", {missed_date: {("12PM", "2PM")}}
         )
 
-        sheet = self.make_writer(None, schedule_table)
-        with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
-            sheet.write_hours()
+        with use_guide_tables(FakePayTable(), schedule_table):
+            sheet = self.make_writer()
+            with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
+                sheet.write_hours()
 
         first_thursday_in = SheetWriter.txt_field(
             guide.Indices.time_in_out_indices.value[4][0]
@@ -124,9 +123,10 @@ class PdfFeatureTests(unittest.TestCase):
             {date: [("12PM", "2PM"), ("2:15PM", "3:15PM")]},
         )
 
-        sheet = self.make_writer(None, schedule_table)
-        with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
-            sheet.write_hours()
+        with use_guide_tables(FakePayTable(), schedule_table):
+            sheet = self.make_writer()
+            with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
+                sheet.write_hours()
 
         time_in = SheetWriter.txt_field(guide.Indices.time_in_out_indices.value[4][0])
         time_out = SheetWriter.txt_field(guide.Indices.time_in_out_indices.value[4][1])
@@ -140,13 +140,14 @@ class PdfFeatureTests(unittest.TestCase):
         )
 
     def test_unknown_field_is_an_error(self):
-        with self.assertRaises(ValueError):
+        with use_guide_tables(pay_table=FakePayTable()), self.assertRaises(ValueError):
             self.make_writer().update_field(SheetWriter.txt_field(999), "lost")
 
     def test_one_timesheet_never_shows_up_in_the_next(self):
         field = SheetWriter.txt_field(guide.Indices.last_name_index.value)
-        first, second = self.make_writer(), self.make_writer()
-        first.update_field(field, "Evans")
+        with use_guide_tables(pay_table=FakePayTable()):
+            first, second = self.make_writer(), self.make_writer()
+            first.update_field(field, "Evans")
         self.assertIsNone(second._widget(field).get("/V"))
 
     def finished(self, number):
@@ -200,7 +201,8 @@ class PdfFeatureTests(unittest.TestCase):
             ("J.", "Lee", "J.", "Lee"), ("shawn", "mcDonald", "Shawn", "McDonald"),
             ("Nadia de la", "Cruz", "Nadia de la", "Cruz"), ("vincent van", "gogh", "Vincent van", "Gogh"),
         ):
-            with self.subTest(name=f"{first} {last}"):
+            with self.subTest(name=f"{first} {last}"), \
+                 use_guide_tables(FakePayTable(), FakeScheduleTable()):
                 sheet = self.make_writer(last=last, first=first)
                 sheet.write_last_name()
                 sheet.write_first_name()
@@ -211,9 +213,10 @@ class PdfFeatureTests(unittest.TestCase):
     def test_a_split_day_is_rounded_once_and_totals_have_two_decimals(self):
         schedule = weekly_schedule()
         schedule[1] = schedule[2] = schedule[3] = [("12PM", "2:10PM"), ("2:20PM", "3:30PM")]
-        sheet = self.make_writer(None, FakeScheduleTable(schedule=schedule))
-        with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
-            sheet.write_hours()
+        with use_guide_tables(FakePayTable(), FakeScheduleTable(schedule=schedule)):
+            sheet = self.make_writer()
+            with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
+                sheet.write_hours()
         written = {written.args[0]: written.args[1] for written in update_field.call_args_list}
         hours = guide.Indices.hours_worked_indices.value
         self.assertEqual([written[SheetWriter.txt_field(hours[day])] for day in (1, 2, 3)], ["3.33"] * 3)
@@ -223,17 +226,19 @@ class PdfFeatureTests(unittest.TestCase):
             self.assertEqual(written[SheetWriter.txt_field(index)], "19.98")
 
     def test_finished_pdf_has_no_leftovers_from_filling_it_in(self):
-        sheet = self.make_writer(None, FakeScheduleTable(schedule=[[("9AM", "5PM")]] * 7))
-        sheet.write_timesheet()
+        with use_guide_tables(FakePayTable(), FakeScheduleTable(schedule=[[("9AM", "5PM")]] * 7)):
+            sheet = self.make_writer()
+            sheet.write_timesheet()
         self.assertLess(len(sheet.to_bytes()), 160_000)
 
     def test_preview_marks_say_the_same_as_the_pdf(self):
         from pypdf import PdfReader
 
         schedule = [[("9AM", "11:15AM"), ("12:30PM", "5:45PM")]] * 3 + [[("1PM", "5PM")]] * 4
-        sheet = self.make_writer(None, FakeScheduleTable(schedule=schedule))
-        blank = PdfReader(BytesIO(sheet.to_bytes())).pages[0].extract_text()
-        sheet.write_timesheet()
+        with use_guide_tables(FakePayTable(), FakeScheduleTable(schedule=schedule)):
+            sheet = self.make_writer()
+            blank = PdfReader(BytesIO(sheet.to_bytes())).pages[0].extract_text()
+            sheet.write_timesheet()
         filled = PdfReader(BytesIO(sheet.to_bytes())).pages[0].extract_text()
         marks = [mark["text"] for mark in sheet.marks() if mark["kind"] == "text"]
         self.assertIn("90000001", marks)

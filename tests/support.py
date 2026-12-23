@@ -1,5 +1,11 @@
+from contextlib import ExitStack, contextmanager
 import datetime as dt
+from unittest.mock import patch
 
+from app import main as app_main
+from app.work_days import WorkDaysFlow
+from crud import crud as crud_app
+from crud import wrapper as wrapper_module
 from src.constants import filenames, guide
 from src.constants.schedule import DAYS_PER_PAY_PERIOD, WEEKDAYS
 from src.objects.schedule_table import ScheduleTable
@@ -9,6 +15,16 @@ from src.utils.database import (
     SocksDatabase,
     ValidationError,
 )
+
+
+@contextmanager
+def use_guide_tables(pay_table=None, schedule_table=None):
+    with ExitStack() as stack:
+        if pay_table is not None:
+            stack.enter_context(patch.object(guide.Tables.pay_table, "_value_", pay_table))
+        if schedule_table is not None:
+            stack.enter_context(patch.object(guide.Tables.schedule_table, "_value_", schedule_table))
+        yield
 
 
 def weekly_schedule():

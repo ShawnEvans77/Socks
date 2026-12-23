@@ -119,10 +119,10 @@ class SheetWriter:
 
     def __init__(
         self, input_file_name: str, last_name: str, first_name: str,
-        pay_period: int, emplid: str, pay_table, schedule_table
+        pay_period: int, emplid: str, pay_table=None, schedule_table=None
     ):
-        self.pay_table = pay_table
-        self.schedule_table = schedule_table
+        self.pay_table = pay_table or guide.Tables.pay_table.value
+        self.schedule_table = schedule_table or guide.Tables.schedule_table.value
         self.writer = _open_template(input_file_name)
         self.page = self.writer.pages[0]
         # Looked up once here, because the form has over 150 fields.

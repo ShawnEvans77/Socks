@@ -3,12 +3,13 @@
     py release/smoke_test.py <folder with Socks.exe and SocksCmd.exe>
 
 Adds an employee and makes a timesheet in the window's app, then makes the same
-one in SocksCmd.exe, typing into its real console. Both have to be this version, so a leftover older one fails.
+one in SocksCmd.exe. Both have to be this version, so a leftover older one fails.
 Works in a temporary folder, never on the real data.
 """
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -79,50 +80,19 @@ def test_window(program: Path, home: Path, env: dict) -> tuple[int, str]:
         socks.kill()
 
 
-def test_terminal(program: list, home: Path, env: dict, period: int, file_name: str) -> None:
-    """Makes the timesheet by typing in the full screen app, then with one command."""
+def test_terminal(program: Path, home: Path, env: dict, period: int, file_name: str) -> None:
+    typed = ["1", "test", "person", "n", str(period), "n", "2", "7", "q", "q"]
+    result = subprocess.run(
+        [program], input="\n".join(typed) + "\n", env=env, timeout=60,
+        capture_output=True, encoding="utf-8",
+    )
     pdf = home / "timesheets" / file_name
-    hidden = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=0)
-    started = time.perf_counter()
-    socks = subprocess.Popen(
-        program, env=env, creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=hidden)
-
-    def use(*steps) -> str:
-        driven = subprocess.run(
-            [sys.executable, Path(__file__).with_name("drive_console.py"), str(socks.pid), json.dumps(steps)],
-            capture_output=True, encoding="utf-8", timeout=120,
-        )
-        if driven.returncode:
-            sys.exit(f"SocksCmd.exe failed.\n{driven.stdout}{driven.stderr}\n{_log(home)}")
-        return driven.stdout
-
-    try:
-        use(["Test Person", ""])
-        print(f"SocksCmd.exe was up {time.perf_counter() - started:.1f} seconds after it was opened")
-        # Without a pay period for today it asks for one by itself, and p does nothing there.
-        shown = use(["Test Person", "test person\r"], [["did anything change?", "which pay period?"], ""])
-        if "did anything change?" in shown:
-            use(["did anything change?", "p"])
-        use(["which pay period?", f"{period}\r"], [f"pay period {period}", "n"], [file_name, "\r"],
-            ["a name, or / for more", "/quit\r"])
-        if socks.wait(20) or not pdf.is_file():
-            sys.exit(f"SocksCmd.exe made no timesheet.\n{_log(home)}")
-    finally:
-        socks.kill()
+    if result.returncode or not pdf.is_file():
+        sys.exit(f"SocksCmd.exe failed.\n{result.stdout}\n{result.stderr}")
+    # The menu starts with the name and version, in color.
+    menu = re.sub(r"\033\[\d+m", "", result.stdout)
+    assert f"SOCKS  {VERSION}\n" in menu, f"SocksCmd.exe is not version {VERSION}\n{menu}"
     print(f"SocksCmd.exe made {pdf.name}")
-
-    pdf.unlink()
-
-    def command(*words: str) -> str:
-        done = subprocess.run([*program, *words], env=env, timeout=60, capture_output=True, encoding="utf-8")
-        if done.returncode:
-            sys.exit(f"SocksCmd.exe {' '.join(words)} failed.\n{done.stdout}\n{done.stderr}")
-        return done.stdout
-
-    version = command("--version").strip()
-    assert version == f"Socks {VERSION}", f"SocksCmd.exe is {version}, not {VERSION}"
-    assert str(pdf) in command("make", "test person", "--period", str(period)) and pdf.is_file()
-    print(f"SocksCmd.exe make made {pdf.name}")
 
 
 def _log(home: Path) -> str:
@@ -136,7 +106,7 @@ if __name__ == "__main__":
         home = Path(temp).resolve()
         env = {**os.environ, "SOCKS_HOME": str(home)}
         number, file_name = test_window(folder / "Socks.exe", home, env)
-        test_terminal([folder / "SocksCmd.exe"], home, env, number, file_name)
+        test_terminal(folder / "SocksCmd.exe", home, env, number, file_name)
         if (home / "socks.log").is_file():
             sys.exit(f"Something was logged:\n{_log(home)}")
     print("Both programs work.")

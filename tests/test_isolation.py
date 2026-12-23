@@ -15,11 +15,10 @@ ROOT = Path(__file__).resolve().parent.parent
 class IsolationTests(unittest.TestCase):
     def test_a_chosen_home_is_never_used_by_tests(self):
         code = (
-            "import tests\n"
-            "from app import commands\n"
+            "from tests.support import SocksDatabase, guide, wrapper_module\n"
             "from src.utils import places\n"
-            "assert commands.run(['employees']) == 0\n"
-            "assert places.database().is_file()\n"
+            "wrapper_module.Wrapper()\n"
+            "guide.Tables.pay_table.value, guide.Tables.schedule_table.value\n"
             "print(places.database())\n"
         )
         with tempfile.TemporaryDirectory() as chosen:

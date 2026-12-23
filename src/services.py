@@ -11,25 +11,17 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import calendar_view
 from .constants.payroll import DEFAULT_DEPARTMENT, DEFAULT_DEPT_NUMBER, DEFAULT_EXTENSION
-from .constants.schedule import DAYS_PER_PAY_PERIOD, DAYS_PER_WEEK, WEEKDAYS, weekday_index
-from .objects.schedule_table import ScheduleTable
+from .constants.schedule import DAYS_PER_WEEK, weekday_index
 from .objects.sheet_writer import SheetWriter
 from .utils.times import not_a_time, spoken_time
 from .utils.database import (
     DATE_FORMAT,
-    DatabaseError,
     ValidationError,
     add_hours,
     day_hours,
     normalize_shift_segments,
     parse_date,
-    parse_department,
-    parse_dept_number,
-    parse_emplid,
-    parse_extension,
-    parse_pay_rate,
     parse_time,
     time_minutes,
 )
@@ -169,94 +161,6 @@ def split_name(name: str) -> tuple[str, str]:
     return " ".join(parts[:-1]), parts[-1]
 
 
-# ─── Employees ───────────────────────────────────────────────────────────────
-
-def _clean(data: dict, key: str) -> str:
-    value = data.get(key)
-    return " ".join(value.split()) if isinstance(value, str) else ""
-
-
-def is_schedule(rows) -> bool:
-    """Seven days of four Start and End texts, as ``shift_fields`` gives them."""
-
-    return isinstance(rows, list) and len(rows) == len(WEEKDAYS) and all(
-        isinstance(row, list) and len(row) == 4 and all(isinstance(text, str) for text in row)
-        for row in rows
-    )
-
-
-def save_employee(db, data: dict, employee=None) -> tuple[str, dict, dict]:
-    """Add someone, or change ``employee``, from what was typed in the form.
-
-    Checks every field at once. Returns the name, what is wrong with each field and
-    what is wrong with each weekday. Nothing is saved while anything is wrong.
-    """
-
-    everyone = db.list_employees()
-    values, errors, day_errors = {}, {}, {}
-    schedule = []
-
-    def check(key, parse):
-        try:
-            values[key] = parse(_clean(data, key))
-        except ValidationError as exc:
-            errors[key] = str(exc)
-
-    if employee is not None and not employee.emplid and not _clean(data, "emplid"):
-        values["emplid"] = None  # saved without one, and can stay that way
-    else:
-        check("emplid", parse_emplid)
-        if any(
-            other.emplid == values.get("emplid")
-            for other in everyone if other.emplid and (employee is None or other.name != employee.name)
-        ):
-            errors["emplid"] = f"EMPLID {values['emplid']} is already assigned to another employee."
-    check("payRate", parse_pay_rate)
-    check("department", parse_department)
-    check("deptNumber", parse_dept_number)
-    check("extension", parse_extension)
-    for weekday, row in enumerate(data["schedule"]):
-        try:
-            schedule.append(parse_intervals(*row))
-        except ValidationError as exc:
-            day_errors[weekday] = str(exc)
-
-    name = _read_name(data, everyone, errors, employee)
-    if errors or day_errors:
-        return name, errors, day_errors
-
-    details = (
-        schedule, values["emplid"], values["payRate"],
-        values["department"], values["deptNumber"], values["extension"],
-    )
-    try:
-        if employee is None:
-            db.create_employee(name, *details)
-        else:
-            db.update_employee(employee.name, name, *details)
-    except DatabaseError as exc:
-        about_emplid = employee is not None and str(exc).startswith("EMPLID")
-        errors["emplid" if about_emplid else "first"] = str(exc)
-    return name, errors, day_errors
-
-
-def _read_name(data: dict, everyone, errors: dict, employee) -> str:
-    first, last = _clean(data, "first"), _clean(data, "last")
-    name = " ".join(f"{first} {last}".split())
-    if employee is not None and name == employee.name:
-        return name  # unchanged, even if it was saved as a single word
-    if not first:
-        errors["first"] = "Type a first name."
-    if not last:
-        errors["last"] = "Type a last name."
-    same = find_employee(everyone, name)
-    if first and last and same is not None and (employee is None or same.name != employee.name):
-        errors["first"] = f"{name} already exists."
-    return name
-
-
-# ─── Saved timesheets ────────────────────────────────────────────────────────
-
 def timesheet_file_name(name: str, pay_period: int, start: dt.date) -> str:
     """"Shawn_Evans_Timesheet_22_2026.pdf". The whole name, so people who share a last
     name don't replace each other's, and the year, because the numbers come round again."""
@@ -281,48 +185,6 @@ def saved_timesheets(folder: Path) -> list[tuple[Path, float]]:
     return sorted(files, key=lambda pair: pair[1], reverse=True)
 
 
-def describe_timesheets(folder: Path, employees, pay_table, today: dt.date) -> list[dict]:
-    """The saved PDFs with whose each one is and for which period, newest period first
-    and files that can't be placed last.
-
-    Names from version 1.1 and earlier hold only a last name and a period number,
-    and numbers come round again every year, so for those a match also needs a save
-    date near the period and exactly one employee with that file name.
-    """
-
-    sheets = [
-        {"file": path.name, "version": int(saved), "owner": "", "range": "", "number": None}
-        for path, saved in saved_timesheets(folder)
-    ]
-    owners: dict[str, list[tuple[str, int]]] = {}
-    old_names = set()
-    ranges = pay_table.get_pay_dict()
-    for number in ranges:
-        for employee in employees:
-            name = timesheet_file_name(employee.name, number, ranges[number][0])
-            old_name = old_timesheet_file_name(employee.name, number).casefold()
-            old_names.add(old_name)
-            for each in (name.casefold(), old_name):
-                owners.setdefault(each, []).append((employee.name, number))
-    for sheet in sheets:
-        matches = owners.get(sheet["file"].casefold(), [])
-        if not matches:
-            continue
-        start, end = ranges[matches[0][1]]
-        days_apart = abs((dt.datetime.fromtimestamp(sheet["version"]) - start).days)
-        if sheet["file"].casefold() in old_names and days_apart > 180:
-            continue
-        sheet["range"] = calendar_view.date_range(start.date(), end.date(), today.year)
-        sheet["number"] = matches[0][1]
-        if len(matches) == 1:
-            sheet["owner"] = matches[0][0]
-
-    def starts(sheet):
-        return ranges[sheet["number"]][0] if sheet["number"] else dt.datetime.min
-
-    return sorted(sheets, key=starts, reverse=True)
-
-
 # ─── Pay periods ─────────────────────────────────────────────────────────────
 
 def current_pay_period(pay_table, today: dt.date | None = None) -> int | None:
@@ -333,77 +195,6 @@ def current_pay_period(pay_table, today: dt.date | None = None) -> int | None:
         if start.date() <= today <= end.date():
             return int(pay_period)
     return None
-
-
-def period_view(pay_table, number: int, today: dt.date) -> dict:
-    start, end = (day.date() for day in pay_table.get_pay_dict()[number])
-    due = calendar_view.to_date(pay_table.due_date_string(number))
-    return {
-        "number": number,
-        "start": start.isoformat(),
-        "range": calendar_view.date_range(start, end, today.year),
-        "due": calendar_view.day_date(pay_table.due_date_string(number), today.year),
-        "daysLeft": (due - today).days if due else None,
-    }
-
-
-def still_due(pay_table, today: dt.date) -> dict | None:
-    """The last pay period while its timesheet can still be handed in. It is due after
-    the period ends, once the next has begun."""
-
-    periods = pay_table.get_pay_dict()
-    numbers = sorted(periods, key=lambda number: periods[number][0])
-    current = current_pay_period(pay_table, today)
-    if current is None or not numbers.index(current):
-        return None
-    last = period_view(pay_table, numbers[numbers.index(current) - 1], today)
-    return last if last["daysLeft"] is not None and last["daysLeft"] >= 0 else None
-
-
-def period_choices(pay_table, today: dt.date) -> list[dict]:
-    """Every pay period, newest first."""
-
-    current = current_pay_period(pay_table, today)
-    periods = pay_table.get_pay_dict()
-
-    def choice(number):
-        # The list runs across years, so both dates always say their year.
-        start, end = (day.date() for day in periods[number])
-        return {
-            **period_view(pay_table, number, today),
-            "range": " to ".join(calendar_view.short_date(day, 0) for day in (start, end)),
-            "due": calendar_view.day_date(pay_table.due_date_string(number), end.year),
-            "now": number == current,
-        }
-
-    return [choice(number) for number in sorted(periods, key=lambda each: periods[each][0], reverse=True)]
-
-
-_TYPED_DATE = re.compile(r"([0-9]{1,2})/([0-9]{0,2})(?:/([0-9]{4}))?")
-
-
-def matching_periods(text: str, choices: list[dict]) -> list[dict]:
-    """The choices that fit what is typed so far: a number, a date in it ("12/3") or a
-    month. The same as ``matching`` in frontend/src/period.ts, which has no years."""
-
-    typed = text.strip().removeprefix("#").casefold()
-    date = _TYPED_DATE.fullmatch(typed)
-    if not date:
-        words = any(letter.isalpha() for letter in typed)
-        return [
-            choice for choice in choices
-            if str(choice["number"]).startswith(typed) or (words and typed in choice["range"].casefold())
-        ]
-    month, day, year = (int(part) if part else None for part in date.groups())
-
-    def holds(choice):
-        start = dt.date.fromisoformat(choice["start"])
-        days = (start + dt.timedelta(days=n) for n in range(DAYS_PER_PAY_PERIOD))
-        return any(
-            each.month == month and day in (None, each.day) and year in (None, each.year) for each in days
-        )
-
-    return [choice for choice in choices if holds(choice)]
 
 
 # ─── The fourteen days of a timesheet ────────────────────────────────────────
@@ -515,26 +306,24 @@ def _apply_answer(day: Day, answer: dict, changes: Changes) -> None:
         raise ValidationError("Say what happened on this day.")
 
 
-def worked_shifts(day: Day, changes: Changes) -> tuple[tuple[str, str], ...]:
-    """The shifts that count on this day, exactly the way the PDF writer decides."""
-
-    segments, worked = SheetWriter._segments_for_date(
-        day.date,
-        day.scheduled,
-        {day.date} if day.is_holiday else set(),
-        changes.missed_days,
-        changes.missed_split_shifts,
-        changes.extra_days,
-    )
-    return segments if worked else ()
-
-
 def summarize(days: list[Day], changes: Changes) -> Summary:
     """Add up the hours exactly the way the PDF writer does."""
 
+    invalid_dates = {day.date for day in days if day.is_holiday}
     week_hours = [[] for _ in range(max(1, -(-len(days) // DAYS_PER_WEEK)))]
+
     for day in days:
-        week_hours[day.index // DAYS_PER_WEEK].append(day_hours(worked_shifts(day, changes)))
+        segments, worked = SheetWriter._segments_for_date(
+            day.date,
+            day.scheduled,
+            invalid_dates,
+            changes.missed_days,
+            changes.missed_split_shifts,
+            changes.extra_days,
+        )
+        if worked:
+            week_hours[day.index // DAYS_PER_WEEK].append(day_hours(segments))
+
     week_totals = [add_hours(hours) for hours in week_hours]
     return Summary(week_totals, add_hours(week_totals))
 
@@ -571,39 +360,3 @@ def generate_timesheet(
     start, _ = pay_table.get_pay_dict()[int(pay_period)]
     title = timesheet_file_name(employee.name, pay_period, start).removesuffix(".pdf")
     return sheet.to_bytes(title=title), sheet.marks()
-
-
-class SaveError(Exception):
-    """The timesheet was made, but its file couldn't be written."""
-
-
-@dataclass
-class Made:
-    path: Path
-    summary: Summary
-    marks: list[dict]
-
-
-def make_timesheet(
-    db, pay_table, employee, pay_period: int, days: list[Day], changes: Changes,
-    template_pdf, folder: Path,
-) -> Made:
-    """Make one timesheet and save it. Every way of making one ends here.
-
-    Raises ValueError, DatabaseError or OSError when it can't be made, and
-    SaveError when it can't be saved.
-    """
-
-    pdf, marks = generate_timesheet(
-        template_pdf, employee, pay_period, pay_table, ScheduleTable(db, ensure_schema=False), changes
-    )
-    start, _ = pay_table.get_pay_dict()[pay_period]
-    path = Path(folder) / timesheet_file_name(employee.name, pay_period, start)
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(pdf)
-    except OSError as exc:
-        raise SaveError(
-            f"Couldn't save {path.name}. If it's open in another program, close it and try again."
-        ) from exc
-    return Made(path, summarize(days, changes), marks)

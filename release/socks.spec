@@ -4,7 +4,6 @@
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
 from PyInstaller.utils.win32.versioninfo import (
     FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo,
 )
@@ -24,9 +23,6 @@ WINDOW = [(str(ROOT / "desktop" / name), "desktop") for name in ("shell.js", "so
 UNUSED = ["tkinter", "PIL._avif", "setuptools", "pytest", "webview.platforms.cef", "webview.platforms.qt",
           "numpy", "yaml", "fontTools", "brotli"]
 
-# Textual finds its widgets by name while it runs, which PyInstaller can't see.
-WIDGETS = collect_submodules("textual.widgets")
-
 
 def about(name, description):
     numbers = tuple(int(part) for part in VERSION.split(".")) + (0,)
@@ -43,8 +39,8 @@ def about(name, description):
     )
 
 
-def program(name, script, description, icon, data, console, hidden=()):
-    parts = Analysis([str(ROOT / script)], pathex=[str(ROOT)], datas=data, hiddenimports=list(hidden), excludes=UNUSED)
+def program(name, script, description, icon, data, console):
+    parts = Analysis([str(ROOT / script)], pathex=[str(ROOT)], datas=data, excludes=UNUSED)
     parts.datas = [item for item in parts.datas if not item[0].endswith(".jar")]
     exe = EXE(
         PYZ(parts.pure), parts.scripts, [("X utf8_mode=1", None, "OPTION")],
@@ -58,6 +54,6 @@ COLLECT(
     *program("Socks", "desktop/__main__.py", "Socks", "desktop/socks.ico",
              SHIPPED + WEB + WINDOW, console=False),
     *program("SocksCmd", "app/menu.py", "Socks command line", "app/sockscmd.ico",
-             SHIPPED, console=True, hidden=WIDGETS),
+             SHIPPED, console=True),
     name="Socks", upx=False,
 )
