@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useData, type Home } from '../api'
 import { Orbit, useOrbitSpeed } from '../Orbit'
@@ -42,6 +42,9 @@ export function LandingPage() {
   const navigate = useNavigate()
   const [leaving, setLeaving] = useState(false)
   const gone = useRef(false)
+  const timer = useRef(0)
+  // Going somewhere else first calls off the trip to start.
+  useEffect(() => () => clearTimeout(timer.current), [])
   const period = data?.period
   const speed = (to: number) => () => gone.current || spin(to)
 
@@ -53,7 +56,7 @@ export function LandingPage() {
     gone.current = true
     setLeaving(true)
     spin(16)
-    setTimeout(() => navigate('/start'), 640)
+    timer.current = window.setTimeout(() => navigate('/start'), 640)
   }
 
   return (

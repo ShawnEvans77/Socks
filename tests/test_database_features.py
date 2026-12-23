@@ -1,3 +1,4 @@
+import math
 import sqlite3
 import tempfile
 import unittest
@@ -11,7 +12,15 @@ from tests.support import (
     ValidationError,
     weekly_schedule,
 )
-from src.utils.database import normalize_shift_segments
+from src.utils.database import (
+    Employee,
+    NotFoundError,
+    add_hours,
+    day_hours,
+    normalize_shift_segments,
+    parse_pay_rate,
+)
+from src.utils.times import _stored
 
 
 class DatabaseFeatureTests(unittest.TestCase):
@@ -124,7 +133,7 @@ class DatabaseFeatureTests(unittest.TestCase):
             [("1", "04/05/2026"), ("2", "04/19/2026")],
         )
         with self.assertRaises(DuplicateError):
-            self.db.create_pay_period("1", "06/01/2026", "06/20/2026", "06/30/2026")
+            self.db.create_pay_period("1", "05/31/2026", "06/20/2026", "06/30/2026")
 
     def test_employee_pay_rate_is_persisted_normalized_and_validated(self):
         self.db.create_employee("Shawn Evans", weekly_schedule(), "90000001", "$20.5")
@@ -141,8 +150,73 @@ class DatabaseFeatureTests(unittest.TestCase):
         with patch("src.objects.schedule_table.SocksDatabase", return_value=self.db):
             table = ScheduleTable()
         self.assertEqual(table.get_pay_rate("SHAWN EVANS"), "22.75")
-        self.assertEqual(table.set_pay_rate("Shawn Evans", "23"), "23.00")
-        self.assertEqual(self.db.list_employees()[0].pay_rate, "23.00")
+
+    def test_a_comma_in_a_pay_rate_is_only_for_thousands(self):
+        for typed in ("9,50", "19,12", "$9,50", "1,00", "19.12,", ",50", "1,0000", "10,00.50"):
+            with self.subTest(typed=typed):
+                with self.assertRaises(ValidationError) as caught:
+                    parse_pay_rate(typed)
+                self.assertEqual(
+                    str(caught.exception), "Pay rate needs a period before the cents, such as 19.12.")
+        self.assertEqual(parse_pay_rate("0,019.12"), "19.12")
+        for typed in ("1,000", "$1,234.50", "1,000,000"):
+            with self.subTest(typed=typed), self.assertRaisesRegex(ValidationError, "more than \\$999"):
+                parse_pay_rate(typed)
+        with self.assertRaisesRegex(ValidationError, "dollar amount"):
+            parse_pay_rate("nine,fifty")
+
+    def change(self, name="Shawn Evans", **changes):
+        """Save Shawn with everything different, except for ``changes``."""
+        values = {
+            "new_name": "Shawn King", "schedule": [[("9am", "5PM")], *weekly_schedule()[1:]],
+            "emplid": "90000005", "pay_rate": "25.5", "department": " Bio  Lab ",
+            "dept_number": "700-60", "extension": "1234", **changes,
+        }
+        self.db.update_employee(name, **values)
+
+    def test_update_employee_saves_everything_together(self):
+        schedule = weekly_schedule()
+        schedule[4] = [("12PM", "2PM"), ("2:15PM", "3:15PM")]
+        self.db.create_employee("Shawn Evans", schedule, "90000001")
+        self.db.create_employee("Ada Lovelace", schedule, "90000002")
+        ada = self.db.list_employees()[1]
+        self.change("shawn evans")
+        week = ((("9AM", "5PM"),), *[()] * 6)
+        self.assertEqual(self.db.list_employees(), [
+            Employee("Shawn King", "90000005", week, "25.50", "Bio Lab", "700-60", "1234"), ada])
+
+    def test_update_employee_changes_nothing_when_any_part_is_refused(self):
+        schedule = weekly_schedule()
+        schedule[4] = [("12PM", "2PM"), ("2:15PM", "3:15PM")]
+        self.db.create_employee("Shawn Evans", schedule, "90000001")
+        self.db.create_employee("Ada Lovelace", weekly_schedule(), "90000002")
+        before = self.db.list_employees()
+        bad_week = [*weekly_schedule()[:6], [("5PM", "9AM")]]
+        for changes, error, message in (
+            ({"new_name": "ADA lovelace"}, DuplicateError, "ADA lovelace already exists."),
+            ({"emplid": "90000002"}, DuplicateError,
+             "EMPLID 90000002 is already assigned to another employee."),
+            ({"new_name": " "}, ValidationError, "Employee name cannot be empty."),
+            ({"emplid": ""}, ValidationError, "EMPLID is required"),
+            ({"pay_rate": "9,50"}, ValidationError, "Pay rate"),
+            ({"department": ""}, ValidationError, "Type the department."),
+            ({"dept_number": "x"}, ValidationError, "Dept number"),
+            ({"extension": "x"}, ValidationError, "Extension"),
+            ({"schedule": bad_week}, ValidationError, "Saturday: End time 9 AM"),
+            ({"schedule": []}, ValidationError, "seven weekdays"),
+            ({"name": "Nobody"}, NotFoundError, "Employee 'Nobody' does not exist."),
+        ):
+            with self.subTest(changes=changes):
+                with self.assertRaises(error) as caught:
+                    self.change(**changes)
+                self.assertIn(message, str(caught.exception))
+                self.assertEqual(self.db.list_employees(), before)
+
+        # Stopping at the very last step undoes the ones before it.
+        with patch.object(SocksDatabase, "_add_shifts", side_effect=sqlite3.OperationalError):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.change()
+        self.assertEqual(self.db.list_employees(), before)
 
     def test_impossible_and_overlapping_shifts_are_rejected(self):
         for segments, message in (
@@ -157,6 +231,21 @@ class DatabaseFeatureTests(unittest.TestCase):
                 with self.assertRaises(ValidationError) as caught:
                     normalize_shift_segments(segments)
                 self.assertIn(message, str(caught.exception))
+
+    def test_a_day_is_rounded_once_after_adding_its_minutes(self):
+        self.assertEqual(day_hours([("12PM", "2:10PM"), ("2:20PM", "3:30PM")]), 3.33)
+        self.assertEqual(day_hours([("1PM", "4PM")]), 3)
+        self.assertEqual(day_hours([]), 0)
+        for minutes in range(1, 24 * 60):
+            # What toHours in frontend/src/time.ts gives: Math.round(minutes / 0.6) / 100.
+            shown = math.floor(minutes / 0.6 + 0.5) / 100
+            self.assertEqual(day_hours([("12AM", _stored(minutes))]), shown, minutes)
+
+    def test_hours_add_up_without_stray_digits(self):
+        for hundredths in range(1, 2400, 7):
+            for days in range(1, 8):
+                self.assertEqual(add_hours([hundredths / 100] * days), hundredths * days / 100)
+        self.assertEqual(add_hours([]), 0)
 
     def test_split_shifts_entered_out_of_order_are_saved_earliest_first(self):
         self.assertEqual(

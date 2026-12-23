@@ -141,8 +141,7 @@
   box-shadow: none;
 }
 
-.danger-quiet,
-.danger-text {
+.danger-quiet {
   color: var(--error);
 }
 
@@ -188,14 +187,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-}
-
-.rows {
-  padding-block: 10px;
-}
-
-.card > .rows {
-  padding: 0;
 }
 
 .row {

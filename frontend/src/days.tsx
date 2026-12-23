@@ -114,6 +114,17 @@ export function Hours({ dayName, times, onChange, onRemove, sent, serverError, a
 export const isBlank = (times: Times) => times.every((text) => !text.trim())
 export const isReady = (times: Times) => !readDay(times).problem
 
+/** Of the days with hours to type: the ones ready, the ones still empty, and the
+ * ready one the empty ones can copy, which is the last one typed in if it can be. */
+export function sameHours<T extends { n: number; times: Times }>(days: T[], lastTyped: number | null) {
+  const ready = days.filter(({ times }) => isReady(times))
+  return {
+    ready,
+    blank: days.filter(({ times }) => isBlank(times)),
+    source: ready.find(({ n }) => n === lastTyped) ?? ready[0],
+  }
+}
+
 /** "Same for Monday", or "Same for the other 3 days". */
 export const sameLabel = (blank: string[]) =>
   blank.length === 1 ? `Same for ${blank[0]}` : `Same for the other ${blank.length} days`

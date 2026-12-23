@@ -1,9 +1,9 @@
 from datetime import datetime
 
+from src import services
 from src.constants import schedule as schedule_rules
 from src.utils import times
-from src.utils.database import ValidationError, normalize_shift_segments
-from web import services
+from src.utils.database import ValidationError, day_hours, normalize_shift_segments
 
 from . import console
 
@@ -182,7 +182,7 @@ class WorkDaysFlow:
                 shifts.append(times.read_shift(start, end))
             try:
                 segments = normalize_shift_segments(shifts)
-                hours = round(services.shift_minutes(segments) / 60, 2)
+                hours = day_hours(segments)
                 console.success(f"{date}: {services.format_shifts(segments)}, {hours:g} hours")
                 return segments
             except ValidationError as exc:

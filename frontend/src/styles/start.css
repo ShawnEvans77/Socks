@@ -89,7 +89,6 @@
 
 .is-many .start-person {
   padding-bottom: 20px;
-  border-radius: var(--round-l);
 }
 
 .is-many .start-person strong {
@@ -129,7 +128,6 @@
 
   .start-person {
     padding: 0 10px 20px;
-    border-radius: var(--round-l);
   }
 
   .start-person strong {

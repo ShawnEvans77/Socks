@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { downloadUrl, pdfUrl, post, useData, type ApiError, type Saved } from '../api'
+import { downloadUrl, pdfUrl, post, useData, type ApiError, type Saved, type Timesheets } from '../api'
 import { Sock } from '../Sock'
 import { Icon, Loading, Trouble, useTalk } from '../ui'
 
@@ -14,7 +14,7 @@ function byPeriod(sheets: Saved[]) {
 }
 
 export function TimesheetsPage() {
-  const { data, error, reload } = useData<{ timesheets: Saved[] }>('/api/timesheets')
+  const { data, error, reload } = useData<Timesheets>('/api/timesheets')
   const { say, confirm } = useTalk()
   if (error) return <Trouble error={error} />
   if (!data) return <Loading />

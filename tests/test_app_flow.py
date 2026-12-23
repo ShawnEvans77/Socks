@@ -3,7 +3,7 @@ import re
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
-from unittest.mock import call, patch
+from unittest.mock import patch
 
 from tests.support import (
     DuplicateError,
@@ -16,24 +16,34 @@ from tests.support import (
     weekly_schedule,
     wrapper_module,
 )
+from src.utils.database import parse_emplid
+
+
 class AppFlowTests(unittest.TestCase):
     def test_required_emplid_retries_invalid_and_duplicate_values(self):
         schedule_table = FakeScheduleTable(emplid=None)
-        schedule_table.set_emplid = unittest.mock.Mock(
-            side_effect=[DuplicateError("already assigned"), "90000001"]
-        )
+        saved = []
+
+        def set_emplid(name, emplid):
+            emplid = parse_emplid(emplid)
+            if emplid == "111":
+                raise DuplicateError("already assigned")
+            saved.append((name, emplid))
+
+        schedule_table.set_emplid = set_emplid
         inputs = ["shawn", "evans", "", "１２３", "letters", "111", "90000001"]
+        output = StringIO()
 
         with use_guide_tables(schedule_table=schedule_table), \
              patch.object(app_main, "_prompt", side_effect=inputs), \
-             redirect_stdout(StringIO()):
+             redirect_stdout(output):
             result = app_main._step_employee()
 
-        self.assertEqual(result, ("shawn", "evans", "90000001"))
+        self.assertEqual(result, ("shawn", "evans"))
+        self.assertEqual(saved, [("shawn evans", "90000001")])
         self.assertEqual(
-            schedule_table.set_emplid.call_args_list,
-            [call("shawn evans", "111"), call("shawn evans", "90000001")],
-        )
+            output.getvalue().count("EMPLID is required and must contain digits only."), 3)
+        self.assertEqual(output.getvalue().count("already assigned"), 1)
 
     def test_saved_emplid_does_not_prompt_again(self):
         schedule_table = FakeScheduleTable(emplid="90000001")
@@ -42,7 +52,7 @@ class AppFlowTests(unittest.TestCase):
              redirect_stdout(StringIO()):
             result = app_main._step_employee()
 
-        self.assertEqual(result, ("shawn", "evans", "90000001"))
+        self.assertEqual(result, ("shawn", "evans"))
 
     def test_extra_days_validate_dates_duplicates_and_time_order(self):
         schedule_table = FakeScheduleTable()
@@ -196,7 +206,7 @@ class AppFlowTests(unittest.TestCase):
         output = StringIO()
         with use_guide_tables(pay_table=pay_table), \
              patch.object(app_main.console, "banner"), \
-             patch.object(app_main, "_step_employee", return_value=("shawn", "evans", "90000001")), \
+             patch.object(app_main, "_step_employee", return_value=("shawn", "evans")), \
              patch.object(app_main, "_step_pay_period", return_value=19), \
              patch.object(app_main, "_step_work_days"), \
              patch.object(app_main, "_generate", return_value="Evans_Timesheet_19.pdf"), \

@@ -6,7 +6,7 @@ export type Times = [string, string, string, string]
 
 export const NO_TIMES: Times = ['', '', '', '']
 /** What each of the four fields is called in a message. */
-export const FIELD_NAMES = ['Start time', 'End time', 'Second shift start time', 'Second shift end time']
+const FIELD_NAMES = ['Start time', 'End time', 'Second shift start time', 'Second shift end time']
 const quoted = (text: string) => `“${text.length > 12 ? `${text.slice(0, 11)}…` : text}”`
 const notATime = (at: number, text: string) =>
   `${FIELD_NAMES[at]} ${quoted(text)} isn't a time. Times are written like 2 PM or 9:30 AM.`
@@ -39,7 +39,7 @@ export function readTime(text: string): ReadTime | null {
 }
 
 /** A start from 7 to 11 is in the morning. The end is the first match after it. */
-export function readShift(startText: string, endText: string): [number | null, number | null] {
+function readShift(startText: string, endText: string): [number | null, number | null] {
   const start = readTime(startText)
   const end = readTime(endText)
   let from = start && start.minutes
@@ -76,7 +76,7 @@ interface Problem {
   empty: boolean
 }
 
-export interface ReadDay {
+interface ReadDay {
   /** What to show in each field: "9" as "9 AM" once it is understood. */
   shown: Times
   hours: number

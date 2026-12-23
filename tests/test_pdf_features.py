@@ -1,8 +1,10 @@
 import datetime as dt
 import hashlib
-import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import call, patch
 
 from tests.support import (
@@ -14,18 +16,15 @@ from tests.support import (
     use_guide_tables,
     weekly_schedule,
 )
+from src.objects import sheet_writer
+
+
+TEMPLATE = str(Path(filenames.asset_folder) / filenames.pdf_input_folder / filenames.starting_pdf)
 
 
 class PdfFeatureTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def make_writer(self, emplid="90000001"):
-        input_pdf = Path(filenames.asset_folder) / filenames.pdf_input_folder / filenames.starting_pdf
-        return SheetWriter(str(input_pdf), "evans", "shawn", 1, emplid)
+    def make_writer(self, emplid="90000001", last="evans", first="shawn"):
+        return SheetWriter(TEMPLATE, last, first, 1, emplid)
 
     def test_emplid_is_required_and_numeric(self):
         for emplid in ("", "abc", "１２３"):
@@ -43,30 +42,17 @@ class PdfFeatureTests(unittest.TestCase):
             )
         self.assertEqual(str(checkbox.get("/V")), "/1")
 
-    def test_output_creates_missing_timesheets_folder(self):
-        missing = Path(self.tmp.name) / "not-made-yet"
-        with use_guide_tables(FakePayTable(), FakeScheduleTable(schedule=weekly_schedule())), \
-             patch.object(filenames, "output_folder", str(missing)):
-            sheet = self.make_writer()
-            sheet.write_timesheet()
-            sheet.output_timesheet("Evans_Timesheet_1.pdf")
-
-        self.assertTrue((missing / "Evans_Timesheet_1.pdf").read_bytes().startswith(b"%PDF"))
-
     def test_split_shift_pdf_has_visible_labels_and_is_not_editable(self):
         schedule = weekly_schedule()
         schedule[4] = [("12PM", "2PM"), ("2:15PM", "3:15PM")]
         pay_table = FakePayTable()
         schedule_table = FakeScheduleTable(
             schedule=schedule, department="Math Department", dept_number="700-72", extension="0042")
-        output_path = Path(self.tmp.name) / "Evans_Timesheet_1.pdf"
 
-        with use_guide_tables(pay_table, schedule_table), \
-             patch.object(filenames, "output_folder", self.tmp.name):
+        with use_guide_tables(pay_table, schedule_table):
             sheet = self.make_writer()
             with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
                 sheet.write_timesheet()
-                sheet.output_timesheet(output_path.name)
 
         meal_field = SheetWriter.txt_field(guide.Indices.meal_period_indices.value[4])
         self.assertIn(call(meal_field, ""), update_field.call_args_list)
@@ -74,7 +60,7 @@ class PdfFeatureTests(unittest.TestCase):
 
         from pypdf import PdfReader
 
-        reader = PdfReader(str(output_path))
+        reader = PdfReader(BytesIO(sheet.to_bytes(title="Evans_Timesheet_1")))
         self.assertIsNone(reader.get_fields())
         self.assertFalse(
             any(
@@ -164,6 +150,81 @@ class PdfFeatureTests(unittest.TestCase):
             first.update_field(field, "Evans")
         self.assertIsNone(second._widget(field).get("/V"))
 
+    def finished(self, number):
+        """A timesheet that differs for every number, and what was drawn on it."""
+        shift = [(f"{number % 11 + 1}AM", f"{number % 7 + 1}PM"), ("8PM", "9PM")][: number % 2 + 1]
+        table = FakeScheduleTable(name=f"Shawn Number{number}", schedule=[shift] * 7)
+        sheet = SheetWriter(
+            TEMPLATE, f"Number{number}", "Shawn", 1, str(90000000 + number),
+            pay_table=FakePayTable(), schedule_table=table,
+        )
+        sheet.write_timesheet()
+        return sheet.to_bytes(title=f"Number {number}"), sheet.marks()
+
+    def test_timesheets_made_one_after_another_or_together_come_out_the_same(self):
+        def forget():
+            sheet_writer._read_template.cache_clear()
+
+        alone = []
+        for number in range(12):
+            forget()
+            alone.append(self.finished(number))
+        self.assertEqual(len({pdf for pdf, _ in alone}), 12)
+
+        forget()
+        self.assertEqual([self.finished(number) for number in range(12)], alone)
+
+        # Every thread starts at once on a template nobody has read, along with warm_up.
+        forget()
+        together = Barrier(13)
+
+        def start(work, *args):
+            together.wait(30)
+            return work(*args)
+
+        with ThreadPoolExecutor(13) as pool:
+            warming = pool.submit(start, sheet_writer.warm_up, TEMPLATE)
+            made = [pool.submit(start, self.finished, number) for number in range(12)]
+            warming.result(60)
+            self.assertEqual([each.result(60) for each in made], alone)
+        self.assertEqual(self.finished(3), alone[3])
+
+    def drawn(self, sheet):
+        return [mark["text"] for mark in sheet.marks() if mark["kind"] == "text"]
+
+    def test_names_keep_their_own_capitals(self):
+        for first, last, shown_first, shown_last in (
+            ("Ronald", "McDonald", "Ronald", "McDonald"), ("sinead", "O'Neil", "Sinead", "O'Neil"),
+            ("Mary Ann", "Smith", "Mary Ann", "Smith"), ("mary ann", "smith", "Mary Ann", "Smith"),
+            ("SHAWN", "EVANS", "Shawn", "Evans"), ("MARY Ann", "de", "Mary Ann", "De"),
+            ("shawn", "o'neil", "Shawn", "O'neil"), ("Mary-Jane", "Li", "Mary-Jane", "Li"),
+            ("J.", "Lee", "J.", "Lee"), ("shawn", "mcDonald", "Shawn", "McDonald"),
+            ("Nadia de la", "Cruz", "Nadia de la", "Cruz"), ("vincent van", "gogh", "Vincent van", "Gogh"),
+        ):
+            with self.subTest(name=f"{first} {last}"), \
+                 use_guide_tables(FakePayTable(), FakeScheduleTable()):
+                sheet = self.make_writer(last=last, first=first)
+                sheet.write_last_name()
+                sheet.write_first_name()
+                drawn = self.drawn(sheet)
+            for expected in (shown_first, shown_last, f"{shown_first} {shown_last}"):
+                self.assertIn(expected, drawn)
+
+    def test_a_split_day_is_rounded_once_and_totals_have_two_decimals(self):
+        schedule = weekly_schedule()
+        schedule[1] = schedule[2] = schedule[3] = [("12PM", "2:10PM"), ("2:20PM", "3:30PM")]
+        with use_guide_tables(FakePayTable(), FakeScheduleTable(schedule=schedule)):
+            sheet = self.make_writer()
+            with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
+                sheet.write_hours()
+        written = {written.args[0]: written.args[1] for written in update_field.call_args_list}
+        hours = guide.Indices.hours_worked_indices.value
+        self.assertEqual([written[SheetWriter.txt_field(hours[day])] for day in (1, 2, 3)], ["3.33"] * 3)
+        for index in (*sum(guide.Indices.sub_totals_indices.value, ()),):
+            self.assertEqual(written[SheetWriter.txt_field(index)], "9.99")
+        for index in guide.Indices.total_hours_index.value:
+            self.assertEqual(written[SheetWriter.txt_field(index)], "19.98")
+
     def test_finished_pdf_has_no_leftovers_from_filling_it_in(self):
         with use_guide_tables(FakePayTable(), FakeScheduleTable(schedule=[[("9AM", "5PM")]] * 7)):
             sheet = self.make_writer()
@@ -171,7 +232,6 @@ class PdfFeatureTests(unittest.TestCase):
         self.assertLess(len(sheet.to_bytes()), 160_000)
 
     def test_preview_marks_say_the_same_as_the_pdf(self):
-        from io import BytesIO
         from pypdf import PdfReader
 
         schedule = [[("9AM", "11:15AM"), ("12:30PM", "5:45PM")]] * 3 + [[("1PM", "5PM")]] * 4
@@ -194,9 +254,8 @@ class PdfFeatureTests(unittest.TestCase):
     def test_preview_picture_was_made_from_this_template(self):
         """frontend/src/blank-timesheet.webp is a picture of the template without its
         fields (1224 by 1584). If the template changes, make a new one, then update this."""
-        template = Path(filenames.asset_folder) / filenames.pdf_input_folder / filenames.starting_pdf
         self.assertEqual(
-            hashlib.sha256(template.read_bytes()).hexdigest(),
+            hashlib.sha256(Path(TEMPLATE).read_bytes()).hexdigest(),
             "2b6b76f85c0f92a926665087ec937aaa450c4be09e837f3927230f019b5fa619",
         )
 

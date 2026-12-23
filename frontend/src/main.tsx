@@ -19,10 +19,18 @@ import { StartPage } from './pages/Start'
 import { TimesheetPage } from './pages/Timesheet'
 import { TimesheetsPage } from './pages/Timesheets'
 
+const dark = matchMedia('(prefers-color-scheme: dark)')
+const systemTheme = () => (dark.matches ? 'dark' : 'light')
+
 // index.html sets the saved theme before the first paint.
 function ThemeButton() {
-  const system = matchMedia('(prefers-color-scheme: dark)')
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? (system.matches ? 'dark' : 'light'))
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? systemTheme())
+  // With no saved theme the page follows the computer's, so the button does too.
+  useEffect(() => {
+    const follow = () => { if (!document.documentElement.dataset.theme) setTheme(systemTheme()) }
+    dark.addEventListener('change', follow)
+    return () => dark.removeEventListener('change', follow)
+  }, [])
   const other = theme === 'dark' ? 'light' : 'dark'
   function change() {
     document.documentElement.dataset.theme = other
@@ -44,7 +52,7 @@ function ThemeButton() {
   )
 }
 
-/** Start each new page or question at the top, with its heading read out. */
+/** Start each new page or question at the top. */
 function useFreshStart() {
   const { pathname, search } = useLocation()
   const first = useRef(true)

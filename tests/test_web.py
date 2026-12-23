@@ -7,18 +7,31 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
-# Imported first so the app's shared tables never touch the real database.
 from tests.support import SocksDatabase, ValidationError
 
 from pypdf import PdfReader
 
 from src.constants import filenames
-from web import calendar_view, services
+from src.constants.schedule import weekday_index
+from src import calendar_view, services
 from web.app import DIST, create_app
 
 TEMPLATE_PDF = Path(filenames.asset_folder) / filenames.pdf_input_folder / filenames.starting_pdf
 # 04/05/2026 is a Sunday.
 PERIOD_START = "04/05/2026"
+
+
+def this_sunday():
+    """The start of a pay period that has today in it."""
+    today = dt.date.today()
+    return today - dt.timedelta(days=weekday_index(today))
+
+
+def dates(start, *others):
+    """Dates the way the database takes them: ``start``, then days after it."""
+    return [
+        (start + dt.timedelta(days=days)).strftime("%m/%d/%Y") for days in (0, *others)
+    ]
 
 
 def weekly(**days):
@@ -226,7 +239,7 @@ class WebAppTests(unittest.TestCase):
 
     def test_home_shows_the_period_and_everyone(self):
         today = dt.date.today()
-        start, due = today - dt.timedelta(days=3), today + dt.timedelta(days=12)
+        start, due = this_sunday(), today + dt.timedelta(days=12)
         self.db.create_pay_period(
             "2", *(day.strftime("%m/%d/%Y") for day in (start, due, due + dt.timedelta(days=10))))
         self.db.create_employee("Ada Lovelace", weekly(tue=[("9AM", "11AM")]), None)
@@ -242,8 +255,9 @@ class WebAppTests(unittest.TestCase):
     def test_home_points_to_the_last_period_while_it_is_still_due(self):
         today = dt.date.today()
         text = lambda days: (today + dt.timedelta(days=days)).strftime("%m/%d/%Y")
-        self.db.create_pay_period("2", text(-14), text(1), text(11))
-        self.db.create_pay_period("3", text(0), text(15), text(25))
+        last_start, start = this_sunday() - dt.timedelta(days=14), this_sunday()
+        self.db.create_pay_period("2", *dates(last_start), text(1), text(11))
+        self.db.create_pay_period("3", *dates(start), text(15), text(25))
         home = self.get("/api/home")
         self.assertEqual((home["stillDue"]["number"], home["stillDue"]["daysLeft"]), (2, 1))
         chosen = self.get("/api/home?period=2")
@@ -252,9 +266,7 @@ class WebAppTests(unittest.TestCase):
 
     def test_saved_timesheets_name_their_owner_only_when_it_is_certain(self):
         # Period 1 is months away from some test dates, so use one around today.
-        today = dt.date.today()
-        self.db.create_pay_period("2", *(
-            (today + dt.timedelta(days=n)).strftime("%m/%d/%Y") for n in (-3, 12, 22)))
+        self.db.create_pay_period("2", *dates(this_sunday(), 15, 25))
         made = self.make(period="2")["file"]
         (self.output / "Evans_Timesheet_2.pdf").write_bytes(b"%PDF")  # from version 1.1
         owners = lambda: {s["file"]: s["owner"] for s in self.get("/api/timesheets")["timesheets"]}
@@ -268,10 +280,9 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(len(list(self.output.iterdir())), 2)
 
     def test_saved_timesheets_are_listed_by_pay_period(self):
-        today = dt.date.today()
-        for number, start in (("2", -17), ("3", -3)):
-            self.db.create_pay_period(number, *(
-                (today + dt.timedelta(days=start + n)).strftime("%m/%d/%Y") for n in (0, 15, 25)))
+        for number, start in (("2", -14), ("3", 0)):
+            self.db.create_pay_period(
+                number, *dates(this_sunday() + dt.timedelta(days=start), 15, 25))
         self.make(period="3")
         self.make(period="2")
         (self.output / "notes.pdf").write_bytes(b"%PDF")
@@ -317,17 +328,21 @@ class WebAppTests(unittest.TestCase):
         self.make(status=400, changes="maybe")
         self.assertFalse(self.output.exists())
 
-    def test_period_choices_are_the_ones_around_now(self):
-        today = dt.date.today()
-        for number, start in (("25", -20), ("26", -6), ("2", 8), ("3", 22)):
-            self.db.create_pay_period(number, *(
-                (today + dt.timedelta(days=start + n)).strftime("%m/%d/%Y") for n in (0, 15, 25)))
+    def test_period_choices_are_every_period_newest_first(self):
+        for number, start in (("25", -14), ("26", 0), ("2", 14), ("3", 28)):
+            self.db.create_pay_period(
+                number, *dates(this_sunday() + dt.timedelta(days=start), 15, 25))
         choices = self.get("/api/timesheet?employee=Shawn Evans")["choices"]
         self.assertEqual(
-            [(c["number"], c["now"]) for c in choices["near"]], [(25, False), (26, True), (2, False)])
-        self.assertEqual([c["number"] for c in choices["all"]], [3, 2, 26, 25, 1])
-        for choice in choices["all"]:
+            [(c["number"], c["now"]) for c in choices],
+            [(3, False), (2, False), (26, True), (25, False), (1, False)])
+        for choice in choices:
+            self.assertEqual(
+                list(choice), ["number", "start", "range", "due", "daysLeft", "now"])
             self.assertRegex(choice["range"], r", \d{4} to .+, \d{4}$")
+        for number in ("1", "2", "3", "25", "26"):
+            self.db.delete_pay_period(number)
+        self.assertEqual(self.get("/api/timesheet?employee=Shawn Evans")["choices"], [])
 
     def test_normal_schedule_makes_pdf_with_expected_hours(self):
         # Week one loses Wednesday to the closed day: 3 + 3. Week two: 3 + 3 + 3.
@@ -341,6 +356,17 @@ class WebAppTests(unittest.TestCase):
         with self.client.get("/timesheets/Shawn_Evans_Timesheet_1_2026.pdf?download=1") as response:
             self.assertEqual(response.mimetype, "application/pdf")
             self.assertIn("attachment", response.headers["Content-Disposition"])
+
+    def test_totals_have_two_decimals_and_match_the_pdf(self):
+        for weekday in range(4, 7):  # 5.67 three times is 17.009999999999998 to a computer
+            self.db.set_employee_schedule("Shawn Evans", weekday, [("9AM", "2:40PM")])
+        for weekday in (1, 3):
+            self.db.set_employee_schedule("Shawn Evans", weekday, [])
+        made = self.make()
+        self.assertEqual((made["weeks"], made["total"]), ([17.01, 17.01], 34.02))
+        drawn = [mark.get("text") for mark in made["marks"]]
+        self.assertIn("17.01", drawn)
+        self.assertIn("34.02", drawn)
 
     def test_no_means_no_even_with_answers_left_over(self):
         made = self.make(changes="none", answers=[{"day": 1, "kind": "missed"}])
@@ -456,6 +482,7 @@ class WebAppTests(unittest.TestCase):
             ({"emplid": "90000001"}, "emplid"),
             ({"department": " "}, "department"), ({"deptNumber": "abc"}, "deptNumber"),
             ({"extension": ""}, "extension"), ({"payRate": "free"}, "payRate"), ({"payRate": "0"}, "payRate"),
+            ({"payRate": "9,50"}, "payRate"),
         ):
             with self.subTest(change=change):
                 errors = self.post("/api/employees/add", self.person(**change), 422)["errors"]
@@ -483,6 +510,30 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(sorted(errors), ["deptNumber", "emplid"])
         self.post("/api/employees/edit", {**body, "name": "Nobody"}, 404)
         self.assertEqual(self.employee().emplid, "90000005")
+
+    def test_an_edit_that_fails_saves_nothing_and_names_its_field(self):
+        # Someone else can take the name or EMPLID between the checks and the save.
+        before = self.db.list_employees()
+        body = {**self.person(), "name": "Shawn Evans"}
+        self.assertNotEqual(before, [])
+        real_update = SocksDatabase.update_employee
+        for other, field, message in (
+            (("Grace Hopper", "90000008"), "first", "Grace Hopper already exists."),
+            (("Ada Lovelace", "90000003"), "emplid",
+             "EMPLID 90000003 is already assigned to another employee."),
+        ):
+            def taken_first(db, *args):
+                db.create_employee(other[0], weekly(), other[1])
+                real_update(db, *args)
+
+            with self.subTest(field=field), \
+                 patch.object(SocksDatabase, "update_employee", taken_first):
+                errors = self.post("/api/employees/edit", body, 422)["errors"]
+                self.assertEqual(errors, {field: message})
+                self.assertEqual(self.db.list_employees()[:1], before)
+                self.db.delete_employee(other[0])
+        self.assertEqual(self.post("/api/employees/edit", body)["message"], "Saved.")
+        self.assertEqual(self.employee("grace hopper").emplid, "90000003")
 
     def test_someone_without_an_emplid_can_still_be_edited(self):
         self.db.create_employee("Ada Lovelace", weekly(), None)
@@ -535,7 +586,8 @@ class WebAppTests(unittest.TestCase):
         for key, value, message in (
             ("period", "1", "already exists"), ("period", "27", "numbered 1 to 26"),
             ("period", "", "numbered 1 to 26"), ("start", "", "required"),
-            ("start", "2026-04-05", "already exists"), ("due", "", "required"),
+            ("start", "2026-04-05", "already exists"), ("start", "2026-04-20", "must be a Sunday"),
+            ("due", "", "required"),
             ("pay", "garbage", "Payday"),
         ):
             with self.subTest(key=key, value=value):
@@ -544,6 +596,9 @@ class WebAppTests(unittest.TestCase):
                 self.assertIn(message, problem["error"])
         self.assertEqual(
             self.post("/api/pay-periods/edit", {"period": "1"}, 422)["field"], "start")
+        self.assertEqual(
+            self.post("/api/pay-periods/edit", {**self.good_period, "period": "1", "start": "2026-04-11"}, 422),
+            {"error": "Start date must be a Sunday.", "field": "start"})
         self.assertEqual(len(self.db.list_pay_periods()), 1)
 
     def test_pay_periods_are_numbered_1_to_26_everywhere(self):
@@ -575,7 +630,7 @@ class WebAppTests(unittest.TestCase):
         backup = SocksDatabase(str(self.backup_path))
         backup.ensure_schema()
         for number, start, due, pay in (
-            ("1", "01/01/2026", "01/15/2026", "01/30/2026"),  # different from the live #1
+            ("1", "01/04/2026", "01/15/2026", "01/30/2026"),  # different from the live #1
             ("2", "04/19/2026", "05/04/2026", "05/14/2026"),
             ("3", PERIOD_START, "04/20/2026", "04/30/2026"),  # same start as the live #1
         ):

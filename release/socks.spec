@@ -18,8 +18,10 @@ SHIPPED = [
 ]
 WEB = [(str(ROOT / "web/dist"), "web/dist")]
 WINDOW = [(str(ROOT / "desktop" / name), "desktop") for name in ("shell.js", "socks.ico")]
-# Parts of the libraries that Socks never uses.
-UNUSED = ["tkinter", "PIL._avif", "setuptools", "pytest", "webview.platforms.cef", "webview.platforms.qt"]
+# Parts of the libraries that Socks never uses, and packages those would pick up
+# from this computer. The release workflow never has the second line's packages.
+UNUSED = ["tkinter", "PIL._avif", "setuptools", "pytest", "webview.platforms.cef", "webview.platforms.qt",
+          "numpy", "yaml", "fontTools", "brotli"]
 
 
 def about(name, description):

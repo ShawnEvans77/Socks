@@ -7,8 +7,8 @@ from ..constants.payroll import (
     LAST_PAY_PERIOD,
     MAX_PAY_RATE,
 )
-from ..constants.schedule import WEEKDAYS
-from .times import not_a_time
+from ..constants.schedule import WEEKDAYS, weekday_index
+from .times import not_a_time, spoken_time
 from contextlib import contextmanager
 from dataclasses import dataclass
 import datetime as d
@@ -183,13 +183,15 @@ def parse_extension(value: str) -> str:
 def parse_pay_rate(value: str | int | float | Decimal) -> str:
     """Normalize an hourly pay rate such as "$19.12" or "20" to "19.12" / "20.00"."""
 
-    raw = str(value).strip().replace(",", "")
-    if raw.startswith("$"):
-        raw = raw[1:].strip()
+    typed = str(value).strip().removeprefix("$").strip()
+    raw = typed.replace(",", "")
     if not re.fullmatch(r"\d+(\.\d{1,2})?|\.\d{1,2}", raw):
         raise ValidationError(
             "Pay rate must be a dollar amount with at most two decimals, such as 19.12."
         )
+    # "1,000" is fine, but "9,50" must never become 950.
+    if "," in typed and not re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", typed):
+        raise ValidationError("Pay rate needs a period before the cents, such as 19.12.")
     try:
         rate = Decimal(raw)
     except InvalidOperation as exc:
@@ -228,10 +230,17 @@ def time_minutes(value: str) -> int:
     return hour * 60 + int(minute or 0)
 
 
-def spoken_time(value: str) -> str:
-    """A stored time the way messages say it: "2:15PM" as "2:15 PM"."""
+def day_hours(segments) -> float:
+    """One day's hours: all its minutes, rounded once, like ``toHours`` in time.ts."""
 
-    return re.sub(r"\s*([AP]M)$", r" \1", value.strip().upper())
+    minutes = sum(time_minutes(end) - time_minutes(start) for start, end in segments)
+    return round(minutes / 60, 2)
+
+
+def add_hours(hours) -> float:
+    """Add up hours without the stray digits decimals leave, like ``addHours`` in time.ts."""
+
+    return round(sum(hours, 0.0), 2)
 
 
 def _labeled_time(value, label: str) -> str:
@@ -302,17 +311,26 @@ def normalize_weekday_segments(weekday: int, segments) -> tuple[tuple[str, str],
         raise ValidationError(f"{WEEKDAYS[weekday]}: {exc}") from exc
 
 
-def parse_pay_period(
-    value: str,
-    first: int = FIRST_PAY_PERIOD,
-    last: int = LAST_PAY_PERIOD,
-) -> str:
+def parse_pay_period(value: str) -> str:
     value = value.strip()
 
-    if not (value.isascii() and value.isdigit()) or not first <= int(value) <= last:
-        raise ValidationError(f"Pay periods are numbered {first} to {last}.")
+    if not (value.isascii() and value.isdigit()) or not (
+        FIRST_PAY_PERIOD <= int(value) <= LAST_PAY_PERIOD
+    ):
+        raise ValidationError(
+            f"Pay periods are numbered {FIRST_PAY_PERIOD} to {LAST_PAY_PERIOD}."
+        )
 
     return str(int(value))
+
+
+def parse_period_start(value: str) -> str:
+    """The first day of a new or changed pay period. Saved ones are never checked."""
+
+    start = parse_date(value)
+    if weekday_index(d.datetime.strptime(start, DATE_FORMAT)) != 0:
+        raise ValidationError("Start date must be a Sunday.")
+    return start
 
 
 def add_period_end(start_date: str) -> str:
@@ -583,19 +601,7 @@ class SocksDatabase:
                 )
             except sqlite3.IntegrityError as exc:
                 raise DuplicateError("Employee name or EMPLID already exists.") from exc
-            employee_id = cur.lastrowid
-            cur.executemany(
-                """
-                INSERT INTO employee_schedule_segments
-                (employee_id, weekday, segment_index, start_time, end_time)
-                VALUES(?,?,?,?,?)
-                """,
-                [
-                    (employee_id, weekday, index, start, end)
-                    for weekday, segments in enumerate(normalized_schedule)
-                    for index, (start, end) in enumerate(segments)
-                ],
-            )
+            self._add_shifts(cur, cur.lastrowid, enumerate(normalized_schedule))
 
         return Employee(name, normalized_emplid, normalized_schedule, *details)
 
@@ -616,16 +622,64 @@ class SocksDatabase:
                 "DELETE FROM employee_schedule_segments WHERE employee_id=? AND weekday=?",
                 (employee_id, weekday),
             )
-            cur.executemany(
-                """INSERT INTO employee_schedule_segments
-                   (employee_id, weekday, segment_index, start_time, end_time)
-                   VALUES(?,?,?,?,?)""",
-                [
-                    (employee_id, weekday, index, start, end)
-                    for index, (start, end) in enumerate(normalized)
-                ],
-            )
+            self._add_shifts(cur, employee_id, [(weekday, normalized)])
         return normalized
+
+    @staticmethod
+    def _add_shifts(cur, employee_id: int, days) -> None:
+        """Save the shifts of each (weekday, segments) pair in ``days``."""
+        cur.executemany(
+            """INSERT INTO employee_schedule_segments
+               (employee_id, weekday, segment_index, start_time, end_time)
+               VALUES(?,?,?,?,?)""",
+            [
+                (employee_id, weekday, index, start, end)
+                for weekday, segments in days
+                for index, (start, end) in enumerate(segments)
+            ],
+        )
+
+    def update_employee(
+        self, name: str, new_name: str, schedule, emplid: str | None, pay_rate: str,
+        department: str, dept_number: str, extension: str,
+    ) -> None:
+        """Save everything about an employee together, or nothing if any of it is refused."""
+        new_name = " ".join(new_name.split())
+        if not new_name:
+            raise ValidationError("Employee name cannot be empty.")
+        if len(schedule) != 7:
+            raise ValidationError("An employee schedule must contain seven weekdays.")
+        normalized_schedule = [
+            normalize_weekday_segments(weekday, day) for weekday, day in enumerate(schedule)
+        ]
+        emplid = parse_emplid(emplid) if emplid is not None else None
+        details = (
+            parse_pay_rate(pay_rate), parse_department(department),
+            parse_dept_number(dept_number), parse_extension(extension),
+        )
+        with self.connection() as con:
+            cur = con.cursor()
+            employee = cur.execute(
+                "SELECT employee_id FROM employees WHERE name=? COLLATE NOCASE", (name.strip(),)
+            ).fetchone()
+            if not employee:
+                raise NotFoundError(f"Employee {name!r} does not exist.")
+            employee_id = employee[0]
+            try:
+                cur.execute("UPDATE employees SET name=? WHERE employee_id=?", (new_name, employee_id))
+            except sqlite3.IntegrityError as exc:
+                raise DuplicateError(f"{new_name} already exists.") from exc
+            try:
+                cur.execute("UPDATE employees SET emplid=? WHERE employee_id=?", (emplid, employee_id))
+            except sqlite3.IntegrityError as exc:
+                raise DuplicateError(f"EMPLID {emplid} is already assigned to another employee.") from exc
+            cur.execute(
+                "UPDATE employees SET pay_rate=?, department=?, dept_number=?, extension=? "
+                "WHERE employee_id=?",
+                (*details, employee_id),
+            )
+            cur.execute("DELETE FROM employee_schedule_segments WHERE employee_id=?", (employee_id,))
+            self._add_shifts(cur, employee_id, enumerate(normalized_schedule))
 
     def set_employee_emplid(self, name: str, emplid: str) -> str:
         name = name.strip()
@@ -690,7 +744,7 @@ class SocksDatabase:
         self, pay_period: str, start_date: str, due_date: str, pay_date: str
     ) -> PayPeriod:
         period = parse_pay_period(pay_period)
-        start = parse_date(start_date)
+        start = parse_period_start(start_date)
         end = add_period_end(start)
         due = parse_date(due_date)
         pay = parse_date(pay_date)
@@ -715,7 +769,7 @@ class SocksDatabase:
         self, pay_period: str, start_date: str, due_date: str, pay_date: str
     ) -> PayPeriod:
         period = parse_pay_period(pay_period)
-        start = parse_date(start_date)
+        start = parse_period_start(start_date)
         end = add_period_end(start)
         due = parse_date(due_date)
         pay = parse_date(pay_date)

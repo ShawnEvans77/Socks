@@ -1,11 +1,11 @@
 import re
 import threading
 
+from src import services
 from src.constants import guide
 from src.objects.sheet_writer import warm_up
 from src.utils import places
 from src.utils.database import DatabaseError
-from web import services
 
 from . import console
 from .work_days import WorkDaysFlow
@@ -18,7 +18,7 @@ _yn = console.yes_no
 _TOTAL_STEPS = 3
 
 
-def _step_employee() -> tuple[str, str, str]:
+def _step_employee() -> tuple[str, str]:
     console.section(1, _TOTAL_STEPS, "Employee")
 
     while True:
@@ -38,24 +38,20 @@ def _step_employee() -> tuple[str, str, str]:
             f"{first.title()} {last.title()}", console.Color.BOLD
         )
         console.success(f"Welcome, {display_name}!")
-        saved_emplid = schedule_table.get_emplid(full_name)
-        if saved_emplid:
+        if schedule_table.get_emplid(full_name):
             console.info("Using the EMPLID saved for this employee.")
-            return first, last, saved_emplid
+            return first, last
 
         console.info("This employee needs an EMPLID saved before a timesheet can be made.")
         while True:
             emplid = _prompt("EMPLID (required)")
-            if not (emplid.isascii() and emplid.isdigit()):
-                console.warn("EMPLID is required and must contain digits only.")
-                continue
             try:
                 schedule_table.set_emplid(full_name, emplid)
             except DatabaseError as exc:
                 console.warn(str(exc))
                 continue
             console.success("EMPLID saved to this employee's database record.")
-            return first, last, emplid
+            return first, last
 
 
 def _step_pay_period() -> int:
@@ -144,7 +140,6 @@ def _generate(first: str, last: str, pay_period: int) -> str:
         schedule_table.get_extra_days(name),
     )
     days = services.build_days(pay_table, employee.schedule, pay_period)
-    services.mark_changes(days, changes)
 
     pdf, _ = services.generate_timesheet(
         places.template_pdf(), employee, pay_period, pay_table, schedule_table, changes
@@ -181,7 +176,7 @@ def main() -> bool:
         while True:
             try:
                 if step == 1:
-                    first, last, _ = _step_employee()
+                    first, last = _step_employee()
                     step = 2
                 elif step == 2:
                     pay_period = _step_pay_period()

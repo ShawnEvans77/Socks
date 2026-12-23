@@ -1,15 +1,14 @@
 import datetime as dt
-from pathlib import Path
+from contextlib import contextmanager
 
-from web import calendar_view, services
-
-from ..constants import guide
-from ..constants.payroll import DEFAULT_PAY_RATE
-from ..constants import schedule as schedule_rules
-from . import places, times
-from .terminal import Color, color as c, pad
-from .database import (
+from src import calendar_view, services
+from src.constants import schedule as schedule_rules
+from src.constants.payroll import DEFAULT_PAY_RATE, FIRST_PAY_PERIOD, LAST_PAY_PERIOD
+from src.utils import places, times
+from src.utils.terminal import Color, color as c, pad
+from src.utils.database import (
     DatabaseError,
+    NotFoundError,
     SocksDatabase,
     ValidationError,
     parse_date,
@@ -37,6 +36,10 @@ class QuitApp(Exception):
     """Raised when the user types 'exit()' to quit from any prompt."""
 
 
+def _shifts_text(segments) -> str:
+    return ", then ".join(f"{start} - {end}" for start, end in segments) or "Off"
+
+
 # ─── Wrapper ──────────────────────────────────────────────────────────────────
 
 class Wrapper:
@@ -46,27 +49,27 @@ class Wrapper:
         self.db = SocksDatabase()
         self.db.ensure_schema()
 
-    @staticmethod
-    def _normalized_name(name: str) -> str:
-        return " ".join(name.split()).casefold()
-
-    @classmethod
-    def _find_employee(cls, employees, name: str):
-        normalized_name = cls._normalized_name(name)
-        return next(
-            (employee for employee in employees
-             if cls._normalized_name(employee.name) == normalized_name),
-            None,
-        )
+    @contextmanager
+    def _operation(self, title: str, tag: str):
+        """The header and footer around one menu option, and what ends it early:
+        going back, or a problem the database reports."""
+        self._header(title, tag)
+        try:
+            yield
+        except GoBack:
+            self._cancelled()
+        except DatabaseError as exc:
+            self._error(str(exc))
+        finally:
+            self._footer()
 
     # ── CREATE ────────────────────────────────────────────────────────────────
 
     def create_pay_period(self):
-        self._header("Pay Period Creation", "CREATE")
-        try:
+        with self._operation("Pay Period Creation", "CREATE"):
             upcoming = calendar_view.next_period_defaults(
                 self.db.list_pay_periods(),
-                guide.PeriodLength.first_period.value, guide.PeriodLength.last_period.value,
+                FIRST_PAY_PERIOD, LAST_PAY_PERIOD,
             )
             start, due, pay = (
                 services.date_from_input(upcoming[key]) if upcoming[key] else ""
@@ -82,30 +85,14 @@ class Wrapper:
             self.db.create_pay_period(pay_period, start_str, due_date, pay_date)
             self._success(f"Pay period {pay_period} added.")
 
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
-
     def create_invalid_date(self):
-        self._header("Invalid Date Creation", "CREATE")
-        try:
+        with self._operation("Invalid Date Creation", "CREATE"):
             date_str = Wrapper.fetch_date("Invalid date to add")
             self.db.create_invalid_date(date_str)
             self._success(f"Invalid date {date_str} added.")
 
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
-
     def create_employee(self):
-        self._header("Employee Creation", "CREATE")
-        try:
+        with self._operation("Employee Creation", "CREATE"):
             employees = self.db.list_employees()
             name = self._fetch_name(employees)
             emplid = self._fetch_emplid("EMPLID", employees)
@@ -129,8 +116,6 @@ class Wrapper:
                     hint="Save, or revise: Sun, Mon, Tue, Wed, Thu, Fri, Sat; b cancels",
                 )
                 normalized_choice = " ".join(choice.split()).casefold()
-                if normalized_choice == "b":
-                    raise GoBack
                 if normalized_choice == "save":
                     break
 
@@ -147,52 +132,34 @@ class Wrapper:
             employee = self.db.create_employee(
                 name, schedule, emplid, pay_rate, department, dept_number, extension
             )
-            cache = guide.Tables.schedule_table.value
-            cache.add_employee(employee)
             self._success(
                 f"Employee {employee.name} added with EMPLID {employee.emplid}, "
                 f"{employee.department} {employee.dept_number} and pay rate ${employee.pay_rate}/hr."
             )
 
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
-
     def _fetch_name(self, others) -> str:
         while True:
             first = Wrapper._prompt("First name")
-            if first.lower() == "b":
-                raise GoBack
             last = Wrapper._prompt("Last name")
-            if last.lower() == "b":
-                raise GoBack
             if not first.strip() or not last.strip():
                 self._warn("Enter both a first and last name.")
                 continue
 
             name = " ".join(f"{first.strip()} {last.strip()}".split())
-            if self._find_employee(others, name):
+            if services.find_employee(others, name):
                 self._warn(f"An employee named {name} already exists.")
                 continue
             return name
 
-    def _fetch_emplid(self, prompt: str, others) -> str:
-        while True:
-            raw = Wrapper._prompt(prompt, hint="Required; digits only")
-            if raw.lower() == "b":
-                raise GoBack
-            try:
-                emplid = parse_emplid(raw)
-            except ValidationError as exc:
-                self._warn(str(exc))
-                continue
+    @staticmethod
+    def _fetch_emplid(prompt: str, others) -> str:
+        def parse_unused(raw: str) -> str:
+            emplid = parse_emplid(raw)
             if any(employee.emplid == emplid for employee in others):
-                self._warn(f"EMPLID {emplid} is already assigned to another employee.")
-                continue
+                raise ValidationError(f"EMPLID {emplid} is already assigned to another employee.")
             return emplid
+
+        return Wrapper._fetch_parsed(prompt, parse_unused, hint="Required; digits only")
 
     @staticmethod
     def _prompt_day_schedule(weekday: str) -> list[list[str]]:
@@ -214,8 +181,7 @@ class Wrapper:
     def _print_schedule_summary(name: str, schedule) -> None:
         print(f"\n  Weekly schedule for {name}")
         for weekday, segments in zip(WEEKDAYS, schedule):
-            shift = ", then ".join(f"{start} - {end}" for start, end in segments) or "Off"
-            print(f"    {pad(weekday, 10)} {shift}")
+            print(f"    {pad(weekday, 10)} {_shifts_text(segments)}")
 
     # ── READ ──────────────────────────────────────────────────────────────────
 
@@ -336,17 +302,13 @@ class Wrapper:
             )
             print(f"\n  {c(employee.name, Color.BOLD)}  {c(details, Color.DIM)}")
             for weekday, segments in zip(WEEKDAYS, employee.schedule):
-                shift = ", then ".join(
-                    f"{start} - {end}" for start, end in segments
-                ) or "Off"
-                print(f"    {pad(weekday, 10)} {shift}")
+                print(f"    {pad(weekday, 10)} {_shifts_text(segments)}")
         print()
 
     # ── UPDATE ────────────────────────────────────────────────────────────────
 
     def update_pay_period(self):
-        self._header("Pay Period Update", "UPDATE")
-        try:
+        with self._operation("Pay Period Update", "UPDATE"):
             pay_period = Wrapper.fetch_period("Pay period to update")
             saved = next(
                 (row for row in self.db.list_pay_periods() if int(row.pay_period) == int(pay_period)),
@@ -363,49 +325,25 @@ class Wrapper:
             self.db.update_pay_period(pay_period, start_str, due_date, pay_date)
             self._success(f"Pay period {pay_period} updated.")
 
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
-
     def update_invalid_date(self):
-        self._header("Invalid Date Update", "UPDATE")
-        try:
+        with self._operation("Invalid Date Update", "UPDATE"):
             date_str = Wrapper.fetch_date("Date to change")
             new_str_in = Wrapper.fetch_date(f"Replacement for {c(date_str, Color.YELLOW)}")
             self.db.update_invalid_date(date_str, new_str_in)
             self._success(f"Updated: {date_str} {c('→', Color.DIM)} {new_str_in}")
 
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
-
     def update_employee_schedule(self):
-        self._header("Employee Schedule Update", "UPDATE")
-        try:
-            employees = self.db.list_employees()
-            if not employees:
-                self._error("No employee records are available.")
-                return
-
-            employee = self._select_employee(employees)
+        with self._operation("Employee Schedule Update", "UPDATE"):
+            employee, _ = self._select_employee()
 
             print("\n    Valid weekdays: " + ", ".join(
                 f"{day} ({day[:3]})" for day in WEEKDAYS
             ) + ".")
             weekday = Wrapper.fetch_weekday("Weekday to update")
             weekday_name = WEEKDAYS[weekday]
-            current = employee.schedule[weekday]
-            current_text = ", then ".join(
-                f"{start} - {end}" for start, end in current
-            ) or "Off"
+            current = _shifts_text(employee.schedule[weekday])
             print(f"\n    Weekday selected: {weekday_name}.")
-            print(f"    Current recurring {weekday_name} schedule: {current_text}")
+            print(f"    Current recurring {weekday_name} schedule: {current}")
             print(f"    This change applies to every {weekday_name} for this employee.")
 
             split = Wrapper._yes_no(f"Two shifts on {weekday_name}?")
@@ -422,72 +360,22 @@ class Wrapper:
                     self._warn(str(exc))
                     self._warn("Please re-enter the intervals for this weekday.")
 
-            cache = guide.Tables.schedule_table.value
-            if cache.has_name(employee.name):
-                cache.schedule_dict[employee.name.lower()][weekday] = [
-                    list(segment) for segment in segments
-                ]
-
-            updated = ", then ".join(
-                f"{start} - {end}" for start, end in segments
-            ) or "Off"
-            self._success(f"{weekday_name} schedule updated: {updated}.")
-
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
+            self._success(f"{weekday_name} schedule updated: {_shifts_text(segments)}.")
 
     def update_employee_pay_rate(self):
-        self._header("Employee Pay Rate Update", "UPDATE")
-        try:
-            employees = self.db.list_employees()
-            if not employees:
-                self._error("No employee records are available.")
-                return
-
-            employee = self._select_employee(employees)
+        with self._operation("Employee Pay Rate Update", "UPDATE"):
+            employee, _ = self._select_employee()
             print(f"    Current pay rate: ${employee.pay_rate}/hr")
             pay_rate = Wrapper.fetch_pay_rate("New hourly pay rate")
-            cache = guide.Tables.schedule_table.value
-            if cache.has_name(employee.name):
-                pay_rate = cache.set_pay_rate(employee.name, pay_rate)
-            else:
-                pay_rate = self.db.set_employee_pay_rate(employee.name, pay_rate)
+            self.db.set_employee_pay_rate(employee.name, pay_rate)
             self._success(f"{employee.name}'s pay rate is now ${pay_rate}/hr.")
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
 
     def update_employee_emplid(self):
-        self._header("Employee EMPLID Update", "UPDATE")
-        try:
-            employees = self.db.list_employees()
-            if not employees:
-                self._error("No employee records are available.")
-                return
-
-            employee = self._select_employee(employees)
-            emplid = self._fetch_emplid(
-                "New EMPLID", [other for other in employees if other is not employee]
-            )
-            cache = guide.Tables.schedule_table.value
-            if cache.has_name(employee.name):
-                cache.set_emplid(employee.name, emplid)
-            else:
-                self.db.set_employee_emplid(employee.name, emplid)
+        with self._operation("Employee EMPLID Update", "UPDATE"):
+            employee, others = self._select_employee()
+            emplid = self._fetch_emplid("New EMPLID", others)
+            self.db.set_employee_emplid(employee.name, emplid)
             self._success(f"{employee.name}'s EMPLID is now {emplid}.")
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
 
     def update_employee_department(self):
         self._update_department_detail("department", "department", parse_department)
@@ -499,68 +387,39 @@ class Wrapper:
         self._update_department_detail("extension", "extension", parse_extension)
 
     def _update_department_detail(self, label: str, detail: str, parse):
-        self._header(f"Employee {label.title()} Update", "UPDATE")
-        try:
-            employees = self.db.list_employees()
-            if not employees:
-                self._error("No employee records are available.")
-                return
-
-            employee = self._select_employee(employees)
+        with self._operation(f"Employee {label.title()} Update", "UPDATE"):
+            employee, _ = self._select_employee()
             value = Wrapper._fetch_parsed(f"New {label}", parse, getattr(employee, detail))
-            cache = guide.Tables.schedule_table.value
-            if cache.has_name(employee.name):
-                value = getattr(cache, f"set_{detail}")(employee.name, value)
-            else:
-                value = getattr(self.db, f"set_employee_{detail}")(employee.name, value)
+            getattr(self.db, f"set_employee_{detail}")(employee.name, value)
             self._success(f"{employee.name}'s {label} is now {value}.")
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
 
     def rename_employee(self):
-        self._header("Employee Rename", "UPDATE")
-        try:
-            employees = self.db.list_employees()
-            if not employees:
-                self._error("No employee records are available.")
-                return
-
-            employee = self._select_employee(employees)
-            name = self._fetch_name([other for other in employees if other is not employee])
+        with self._operation("Employee Rename", "UPDATE"):
+            employee, others = self._select_employee()
+            name = self._fetch_name(others)
             name = self.db.rename_employee(employee.name, name)
-            cache = guide.Tables.schedule_table.value
-            cache.remove_employee(employee.name)
-            cache.add_employee(self._find_employee(self.db.list_employees(), name))
             self._success(f"{employee.name} is now {name}.")
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
 
-    def _select_employee(self, employees):
+    def _select_employee(self):
+        """Show everyone and ask for one of them. Returns that employee, and everyone else."""
+        employees = self.db.list_employees()
+        if not employees:
+            raise NotFoundError("No employee records are available.")
+
         self.read_employee_names_and_emplids()
         while True:
             raw = Wrapper._prompt(
                 "Employee name", hint="First and last name; capitalization does not matter"
             )
-            if raw.lower() == "b":
-                raise GoBack
-            employee = self._find_employee(employees, raw)
+            employee = services.find_employee(employees, raw)
             if employee is not None:
-                return employee
+                return employee, [other for other in employees if other is not employee]
             self._warn("Enter an employee's first and last name as shown in the table.")
 
     # ── DELETE ────────────────────────────────────────────────────────────────
 
     def delete_pay_period(self):
-        self._header("Pay Period Deletion", "DELETE")
-        try:
+        with self._operation("Pay Period Deletion", "DELETE"):
             if Wrapper._confirm("Remove all pay periods fully inside a specific year?"):
                 year = Wrapper.fetch_year("Year to delete")
                 count = self.db.count_pay_periods_in_year(year)
@@ -586,16 +445,8 @@ class Wrapper:
             else:
                 self._cancelled()
 
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
-
     def delete_invalid_date(self):
-        self._header("Invalid Date Deletion", "DELETE")
-        try:
+        with self._operation("Invalid Date Deletion", "DELETE"):
             if Wrapper._confirm("Remove all invalid dates for a specific year?"):
                 year = Wrapper.fetch_year("Year to delete")
                 count = self.db.count_invalid_dates_in_year(year)
@@ -621,34 +472,14 @@ class Wrapper:
             else:
                 self._cancelled()
 
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
-
     def delete_employee(self):
-        self._header("Employee Deletion", "DELETE")
-        try:
-            employees = self.db.list_employees()
-            if not employees:
-                self._error("No employee records are available.")
-                return
-
-            employee = self._select_employee(employees)
+        with self._operation("Employee Deletion", "DELETE"):
+            employee, _ = self._select_employee()
             if Wrapper._confirm(f"Permanently delete {c(employee.name, Color.YELLOW)}?"):
                 self.db.delete_employee(employee.name)
-                guide.Tables.schedule_table.value.remove_employee(employee.name)
                 self._success(f"{employee.name} deleted.")
             else:
                 self._cancelled()
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
 
     # ── RESTORE ───────────────────────────────────────────────────────────────
 
@@ -668,8 +499,7 @@ class Wrapper:
 
     def _restore(self, thing: str, missing, restore, describe):
         """Put back missing standard rows. Anything already saved is left alone."""
-        self._header(f"{thing} Restore", "RESTORE")
-        try:
+        with self._operation(f"{thing} Restore", "RESTORE"):
             if not missing:
                 print(f"    No standard {thing.lower()}s are missing.")
                 return
@@ -679,94 +509,79 @@ class Wrapper:
                 self._success(f"Restored {len(restore(missing))} {thing.lower()}(s).")
             else:
                 self._cancelled()
-        except GoBack:
-            self._cancelled()
-        except DatabaseError as exc:
-            self._error(str(exc))
-        finally:
-            self._footer()
 
     # ── TIMESHEETS ────────────────────────────────────────────────────────────
 
-    @staticmethod
-    def _saved_timesheets() -> list[Path]:
-        """Saved PDFs, newest first."""
-        files = [path for path in places.timesheets().glob("*.pdf") if path.is_file()]
-        return sorted(files, key=lambda path: path.stat().st_mtime, reverse=True)
-
     def read_timesheets(self):
-        self._show_timesheets(self._saved_timesheets())
+        self._show_timesheets(services.saved_timesheets(places.timesheets()))
 
     @staticmethod
     def _show_timesheets(files) -> None:
         print(c("\n  Saved Timesheets", Color.BOLD + Color.CYAN))
-        for number, path in enumerate(files, start=1):
-            saved = dt.datetime.fromtimestamp(path.stat().st_mtime)
-            print(f"  {number:>3}  {path}  {c(f'saved {saved:%m/%d/%Y}', Color.DIM)}")
+        for number, (path, saved) in enumerate(files, start=1):
+            date = dt.datetime.fromtimestamp(saved)
+            print(f"  {number:>3}  {path}  {c(f'saved {date:%m/%d/%Y}', Color.DIM)}")
         if not files:
             print(c("  No saved timesheets.", Color.DIM))
         print()
 
     def delete_timesheet(self):
-        self._header("Saved Timesheet Deletion", "DELETE")
-        try:
-            files = self._saved_timesheets()
+        with self._operation("Saved Timesheet Deletion", "DELETE"):
+            files = services.saved_timesheets(places.timesheets())
             self._show_timesheets(files)
             if not files:
                 return
             while True:
                 raw = Wrapper._prompt("Number to delete", hint=f"1–{len(files)}")
-                if raw.lower() == "b":
-                    raise GoBack
                 if raw.isascii() and raw.isdigit() and 1 <= int(raw) <= len(files):
                     break
                 self._warn("Enter one of the numbers listed above.")
-            path = files[int(raw) - 1]
-            if Wrapper._confirm(f"Permanently delete {c(path.name, Color.YELLOW)}?"):
-                path.unlink()
-                self._success(f"{path.name} deleted.")
-            else:
+            path, _ = files[int(raw) - 1]
+            if not Wrapper._confirm(f"Permanently delete {c(path.name, Color.YELLOW)}?"):
                 self._cancelled()
-        except GoBack:
-            self._cancelled()
-        except OSError:
-            self._error("Couldn't delete it. If it's open in another program, close it and try again.")
-        finally:
-            self._footer()
+                return
+            try:
+                path.unlink()
+            except OSError:
+                self._error("Couldn't delete it. If it's open in another program, close it and try again.")
+            else:
+                self._success(f"{path.name} deleted.")
 
     # ─── Static Input Helpers ─────────────────────────────────────────────────
 
     @staticmethod
-    def fetch_period(prompt: str, default: str = "") -> str:
-        """Prompt for a configured pay period. Raises GoBack or QuitApp on escape."""
-        first = guide.PeriodLength.first_period.value
-        last  = guide.PeriodLength.last_period.value
-
+    def _fetch_parsed(prompt: str, parse, default: str = "", hint: str = "") -> str:
+        """Ask until ``parse`` accepts the answer."""
         while True:
-            raw = Wrapper._prompt(prompt, hint=f"{first}–{last}", default=default)
-            command = raw.lower()
-
-            if command == "b":
-                raise GoBack
+            raw = Wrapper._prompt(prompt, hint, default)
             try:
-                return parse_pay_period(raw, first, last)
+                return parse(raw)
             except ValidationError as exc:
                 Wrapper._warn(str(exc))
-                continue
+
+    @staticmethod
+    def fetch_period(prompt: str, default: str = "") -> str:
+        """Prompt for a pay period's number."""
+        return Wrapper._fetch_parsed(
+            prompt, parse_pay_period, default, hint=f"{FIRST_PAY_PERIOD}–{LAST_PAY_PERIOD}"
+        )
 
     @staticmethod
     def fetch_date(prompt: str, default: str = "") -> str:
-        """Prompt for a date in MM/DD/YYYY format. Raises GoBack or QuitApp on escape."""
-        while True:
-            raw = Wrapper._prompt(prompt, hint="MM/DD/YYYY", default=default)
+        """Prompt for a date in MM/DD/YYYY format."""
+        return Wrapper._fetch_parsed(prompt, parse_date, default, hint="MM/DD/YYYY")
 
-            if raw.lower() == "b":
-                raise GoBack
-            try:
-                return parse_date(raw)
-            except ValidationError as exc:
-                Wrapper._warn(str(exc))
-                continue
+    @staticmethod
+    def fetch_pay_rate(prompt: str, default: str = "") -> str:
+        """Prompt for an hourly pay rate such as 19.12."""
+        return Wrapper._fetch_parsed(
+            prompt, parse_pay_rate, default, hint="Dollars per hour, such as 19.12"
+        )
+
+    @staticmethod
+    def fetch_year(prompt: str) -> str:
+        """Prompt for a four-digit year."""
+        return Wrapper._fetch_parsed(prompt, parse_year, hint="YYYY")
 
     @staticmethod
     def fetch_weekday(prompt: str) -> int:
@@ -774,8 +589,6 @@ class Wrapper:
         aliases = schedule_rules.weekday_aliases()
         while True:
             raw = Wrapper._prompt(prompt, hint="Full weekday name or 3-letter abbreviation")
-            if raw.lower() == "b":
-                raise GoBack
             weekday = aliases.get(raw.casefold())
             if weekday is not None:
                 return weekday
@@ -794,37 +607,11 @@ class Wrapper:
     def _fetch_typed_time(prompt: str, allow_off: bool = False) -> str | None:
         while True:
             raw = Wrapper._prompt(prompt, hint=times.HINT)
-            if raw.lower() == "b":
-                raise GoBack
             if allow_off and raw.upper() == "OFF":
                 return None
             if times.read_time(raw):
                 return raw
             Wrapper._warn(times.not_a_time(raw))
-
-    @staticmethod
-    def fetch_pay_rate(prompt: str, default: str = "") -> str:
-        """Prompt for an hourly pay rate such as 19.12."""
-        while True:
-            raw = Wrapper._prompt(prompt, hint="Dollars per hour, such as 19.12", default=default)
-            if raw.lower() == "b":
-                raise GoBack
-            try:
-                return parse_pay_rate(raw)
-            except ValidationError as exc:
-                Wrapper._warn(str(exc))
-
-    @staticmethod
-    def _fetch_parsed(prompt: str, parse, default: str = "") -> str:
-        """Ask until ``parse`` accepts the answer."""
-        while True:
-            raw = Wrapper._prompt(prompt, default=default)
-            if raw.lower() == "b":
-                raise GoBack
-            try:
-                return parse(raw)
-            except ValidationError as exc:
-                Wrapper._warn(str(exc))
 
     @staticmethod
     def _yes_no(prompt: str) -> bool:
@@ -834,23 +621,7 @@ class Wrapper:
                 return True
             if raw in ("n", "no"):
                 return False
-            if raw == "b":
-                raise GoBack
             Wrapper._warn("Please enter y or n.")
-
-    @staticmethod
-    def fetch_year(prompt: str) -> str:
-        """Prompt for a four-digit year. Raises GoBack or QuitApp on escape."""
-        while True:
-            raw = Wrapper._prompt(prompt, hint="YYYY")
-
-            if raw.lower() == "b":
-                raise GoBack
-            try:
-                return parse_year(raw)
-            except ValidationError as exc:
-                Wrapper._warn(str(exc))
-                continue
 
     @staticmethod
     def _confirm(message: str) -> bool:
@@ -870,7 +641,9 @@ class Wrapper:
 
     @staticmethod
     def _prompt(label: str, hint: str = "", default: str = "") -> str:
-        """Render a styled input prompt. Enter alone gives the default, if there is one."""
+        """Render a styled input prompt. Enter alone gives the default, if there is one.
+
+        Raises GoBack for 'b' and QuitApp for 'exit()'."""
         if default:
             hint = "; ".join(part for part in (hint, f"Enter for {default}") if part)
         if hint:
@@ -878,7 +651,10 @@ class Wrapper:
         raw = input(c(f"  ▶ {label}: ", Color.CYAN)).strip()
         if raw.casefold() == "exit()":
             raise QuitApp
-        return raw or default
+        answer = raw or default
+        if answer.casefold() == "b":
+            raise GoBack
+        return answer
 
     # ─── Display Helpers ──────────────────────────────────────────────────────
 

@@ -1,0 +1,3 @@
+# The pages build the same everywhere only from the same line endings.
+frontend/** text=auto eol=lf
+web/dist/** text=auto eol=lf

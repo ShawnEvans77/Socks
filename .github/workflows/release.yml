@@ -13,6 +13,9 @@ on:
 permissions:
   contents: write
 
+# $PSNativeCommandUseErrorActionPreference stops a step at the first command that
+# fails. Without it, only the step's last command counts.
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -35,23 +38,27 @@ jobs:
       - name: Check that the tag is the app's version
         if: github.ref_type == 'tag'
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           $version = python -c "from src.constants.version import VERSION; print(VERSION)"
           if ("v$version" -ne "${{ github.ref_name }}") { throw "The tag is ${{ github.ref_name }} but VERSION is $version" }
 
       - name: Build the pages
         working-directory: frontend
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           npm ci
           npm test
           npm run build
 
       - name: Test
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           pip install -r release/requirements.txt
           python -m unittest
 
       - name: Build the programs
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
           python release/build.py
 
@@ -59,9 +66,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           gh release download --pattern SocksSetup.exe --dir last
-          Start-Process last/SocksSetup.exe "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
-          Start-Process release/out/SocksSetup.exe "/VERYSILENT /SUPPRESSMSGBOXES /LOG=install.log" -Wait
+          $last = Start-Process last/SocksSetup.exe "/VERYSILENT /SUPPRESSMSGBOXES" -Wait -PassThru
+          if ($last.ExitCode -ne 0) { throw "The last version's installer ended with $($last.ExitCode)" }
+          $new = Start-Process release/out/SocksSetup.exe "/VERYSILENT /SUPPRESSMSGBOXES /LOG=install.log" -Wait -PassThru
+          if ($new.ExitCode -ne 0) { throw "The new version's installer ended with $($new.ExitCode)" }
           python release/smoke_test.py "$env:LOCALAPPDATA\Programs\Socks"
 
       - uses: actions/upload-artifact@v4

@@ -1,21 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PeriodChoice } from './api'
-import { fromIso } from './api'
+import { matching } from './period'
 import { focusFirstError, Icon } from './ui'
-
-/** Periods that fit what is typed so far: a number, a date in it ("12/3"), or a month. */
-function matching(text: string, choices: PeriodChoice[]) {
-  const typed = text.trim().replace(/^#/, '').toLowerCase()
-  const date = /^(\d{1,2})\/(\d{0,2})$/.exec(typed)
-  if (!date) {
-    return choices.filter(({ number, range }) => String(number).startsWith(typed) || (/[a-z]/.test(typed) && range.toLowerCase().includes(typed)))
-  }
-  return choices.filter((choice) => Array.from({ length: 14 }, (_, n) => {
-    const day = fromIso(choice.start)
-    day.setDate(day.getDate() + n)
-    return day.getMonth() + 1 === Number(date[1]) && (!date[2] || day.getDate() === Number(date[2]))
-  }).includes(true))
-}
 
 interface Props {
   choices: PeriodChoice[]

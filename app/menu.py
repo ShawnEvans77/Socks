@@ -10,12 +10,12 @@ import traceback
 from app import console
 from app import main as timesheet
 from crud import crud
+from src import services
 from src.constants import guide
 from src.constants.version import VERSION
 from src.utils import places, updates
 from src.utils.database import SocksDatabase
 from src.utils.terminal import Color, color, prepare
-from web import services
 
 
 def _make_timesheet() -> bool:

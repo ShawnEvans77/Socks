@@ -14,10 +14,14 @@ From 1.4.0 on, Socks shows a gold **update** button when a new version is out. P
 
 From an older version, download the new SocksSetup.exe and open it. Your employees, pay periods and timesheets stay. Then open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add the new dates.
 
-## What's new in 1.7.0
+## What's new in 1.7.1
 
-- The gear now opens **Settings**, with a bigger **Check for updates** button at the top.
-- You can choose how the PDF prints the pay period: the number with its dates, or only the number. In Socks Command Line, it is option 4.
+- Timesheets are made faster.
+- Hours are right for split shifts at times like 2:10, and totals never show long decimals.
+- Names like McDonald and Mary Ann print with their capitals.
+- A pay rate typed with a comma, like 9,50, is no longer saved as $950.
+- A new or changed pay period has to start on a Sunday, to match the form.
+- Fixed the start and theme buttons in two rare cases.
 
 ## Good to know
 

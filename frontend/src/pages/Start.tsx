@@ -1,8 +1,8 @@
 import { Link, useSearchParams } from 'react-router'
+import { clearDraft } from '../answers'
 import { useData, type Home } from '../api'
 import { Sock } from '../Sock'
 import { Loading, Trouble } from '../ui'
-import { clearDraft } from './Timesheet'
 import { Welcome } from './Welcome'
 
 const dueWhen = ({ daysLeft, due }: { daysLeft: number | null; due: string }) =>

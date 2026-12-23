@@ -1,10 +1,12 @@
-// Checking a typed pay period number. The server checks it again.
+// Reading a typed pay period. Pure functions, tested by period.test.ts.
+
+import { fromIso, type PeriodChoice } from './api'
 
 // The same limits as FIRST_PAY_PERIOD and LAST_PAY_PERIOD in src/constants/payroll.py.
 const FIRST = 1
 const LAST = 26
 
-/** What is wrong with a typed pay period number, or '' when nothing is. */
+/** What is wrong with a typed pay period number, or '' when nothing is. The server checks it again. */
 export function periodProblem(typed: string, taken: string[]): string {
   const text = typed.trim()
   if (!text) return 'Type the pay period number.'
@@ -13,4 +15,18 @@ export function periodProblem(typed: string, taken: string[]): string {
   }
   if (taken.includes(String(Number(text)))) return `Pay period ${Number(text)} already exists.`
   return ''
+}
+
+/** Periods that fit what is typed so far: a number, a date in it ("12/3"), or a month. */
+export function matching(text: string, choices: PeriodChoice[]) {
+  const typed = text.trim().replace(/^#/, '').toLowerCase()
+  const date = /^(\d{1,2})\/(\d{0,2})$/.exec(typed)
+  if (!date) {
+    return choices.filter(({ number, range }) => String(number).startsWith(typed) || (/[a-z]/.test(typed) && range.toLowerCase().includes(typed)))
+  }
+  return choices.filter((choice) => Array.from({ length: 14 }, (_, n) => {
+    const day = fromIso(choice.start)
+    day.setDate(day.getDate() + n)
+    return day.getMonth() + 1 === Number(date[1]) && (!date[2] || day.getDate() === Number(date[2]))
+  }).includes(true))
 }

@@ -1,6 +1,6 @@
-from src.utils import wrapper
+from crud import wrapper
+from crud.wrapper import QuitApp
 from src.utils.terminal import Color, color as c, pad
-from src.utils.wrapper import QuitApp
 
 
 _WIDTH = 44

@@ -13,8 +13,7 @@
   max-width: 840px;
 }
 
-.ask > .lead,
-.ask form > .lead {
+.ask > .lead {
   margin-top: 12px;
   max-width: 760px;
 }
@@ -86,6 +85,8 @@
 }
 
 .hanging span {
+  --drop: 22px;
+
   position: relative;
   padding-top: var(--drop);
   transform-origin: 46% 0;
@@ -290,11 +291,6 @@
   height: 68px;
   padding: 0 24px;
   font: 750 1.75rem/1 var(--display);
-}
-
-:is(.emplid, .period-box) .box input::placeholder {
-  color: var(--ink-2);
-  font: 500 1.25rem/1 var(--body);
 }
 
 :is(.emplid, .period-box) .btn {

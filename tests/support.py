@@ -1,36 +1,20 @@
 from contextlib import ExitStack, contextmanager
 import datetime as dt
-import tempfile
-from pathlib import Path
 from unittest.mock import patch
 
+from app import main as app_main
+from app.work_days import WorkDaysFlow
+from crud import crud as crud_app
+from crud import wrapper as wrapper_module
+from src.constants import filenames, guide
 from src.constants.schedule import DAYS_PER_PAY_PERIOD, WEEKDAYS
-from src.constants import filenames
+from src.objects.schedule_table import ScheduleTable
+from src.objects.sheet_writer import SheetWriter
 from src.utils.database import (
     DuplicateError,
     SocksDatabase,
     ValidationError,
 )
-
-
-# The shared tables open the database the first time they are read. Read them here,
-# inside a temporary asset directory, so tests never touch the user's database.
-_test_assets = tempfile.TemporaryDirectory(prefix="socks-feature-tests-")
-(Path(_test_assets.name) / filenames.database_folder).mkdir(parents=True)
-_real_asset_folder = filenames.asset_folder
-filenames.asset_folder = _test_assets.name
-try:
-    from app import main as app_main
-    from app.work_days import WorkDaysFlow
-    from crud import crud as crud_app
-    from src.constants import guide
-    from src.objects.schedule_table import ScheduleTable
-    from src.objects.sheet_writer import SheetWriter
-    from src.utils import wrapper as wrapper_module
-
-    guide.Tables.pay_table.value, guide.Tables.schedule_table.value
-finally:
-    filenames.asset_folder = _real_asset_folder
 
 
 @contextmanager
@@ -101,12 +85,6 @@ class FakeScheduleTable:
         self.missed_split_shifts = {}
         self.missed_split_shifts_dict = {self.name: self.missed_split_shifts}
         self.extra = {}
-        self.schedule_dict = {self.name: self.schedule}
-        self.emplid_dict = {self.name: self.emplid}
-        self.dept_number_dict = {self.name: self.dept_number}
-        self.pay_rate_dict = {self.name: self.pay_rate}
-        self.missed_days_dict = {self.name: self.missed}
-        self.extra_days_dict = {self.name: self.extra}
 
     def has_name(self, name):
         return name.strip().lower() == self.name
@@ -130,24 +108,8 @@ class FakeScheduleTable:
     def get_pay_rate(self, _name):
         return self.pay_rate
 
-    def set_pay_rate(self, _name, pay_rate):
-        self.pay_rate = pay_rate
-        return pay_rate
-
     def get(self, _name):
         return self.schedule
-
-    def add_employee(self, employee):
-        name = employee.name.lower()
-        self.schedule_dict[name] = [
-            [list(segment) for segment in day] for day in employee.schedule
-        ]
-        self.emplid_dict[name] = employee.emplid
-        self.dept_number_dict[name] = employee.dept_number
-        self.pay_rate_dict[name] = employee.pay_rate
-        self.missed_days_dict[name] = set()
-        self.missed_split_shifts_dict[name] = {}
-        self.extra_days_dict[name] = {}
 
     def get_missed_days(self, _name):
         return self.missed

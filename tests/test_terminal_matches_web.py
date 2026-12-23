@@ -22,7 +22,7 @@ from pypdf import PdfReader
 from src.constants import filenames
 from src.objects.pay_table import PayTable
 from src.utils.times import read_shift, read_time
-from web import services
+from src import services
 from web.app import create_app
 
 # 04/05/2026 is a Sunday, so Mondays are 04/06 and 04/13, Thursdays 04/09 and 04/16.
@@ -61,6 +61,10 @@ class TerminalTestCase(unittest.TestCase):
         return self.type_in(getattr(wrapper, method), *answers)
 
 
+    def shown_hours(self, printed):
+        return re.search(r"([\d.]+) hours  \(week 1: ([\d.]+), week 2: ([\d.]+)\)", printed).groups()
+
+
 class SameTimesheetTests(TerminalTestCase):
     def web_timesheet(self, **body):
         app = create_app(
@@ -83,6 +87,23 @@ class SameTimesheetTests(TerminalTestCase):
         self.assert_same_pdf(web["file"])
         self.assertIn(f"{web['total']:g} hours  (week 1: 6, week 2: 9)", printed)
         self.assertIn("Not counted, because the college is closed: Wed, Apr 8.", printed)
+
+    def test_uneven_minutes_are_the_same_everywhere(self):
+        shift = [("12PM", "2:10PM"), ("2:20PM", "3:30PM")]
+        for weekday in range(7):
+            self.db.set_employee_schedule("Nadia de la Cruz", weekday, shift)
+        printed = self.type_in(
+            app_main.main, "nadia de la", "cruz", "n", "4", "y", "n", "n",
+            "y", "04/07", "y", "12", "210p", "220p", "330p")
+        self.assertIn("04/07: 12 PM to 2:10 PM, 2:20 PM to 3:30 PM, 3.33 hours", printed)
+        web = self.web_timesheet(changes="none")
+        # Wednesday 04/08 is a day off: 6 and 7 days of 3.33.
+        self.assertEqual((web["weeks"], web["total"]), ([19.98, 23.31], 43.29))
+        self.assertEqual(self.shown_hours(printed), ("43.29", "19.98", "23.31"))
+        drawn = [mark["text"] for mark in web["marks"] if mark["kind"] == "text"]
+        for hours in ("3.33", "19.98", "23.31", "43.29"):
+            self.assertIn(hours, drawn)
+        self.assert_same_pdf(web["file"])
 
     def test_every_kind_of_change(self):
         printed = self.type_in(
@@ -157,7 +178,7 @@ class CrudMatchesWebTests(TerminalTestCase):
     def test_restore_adds_only_what_is_missing(self):
         starter = SocksDatabase(str(self.folder / "starter.db"))
         starter.ensure_schema()
-        starter.create_pay_period("4", "01/01/2026", "01/15/2026", "01/30/2026")
+        starter.create_pay_period("4", "01/04/2026", "01/15/2026", "01/30/2026")
         starter.create_pay_period("6", "05/03/2026", "05/18/2026", "05/28/2026")
         for date in ("04/08/2026", "12/25/2026"):
             starter.create_invalid_date(date)

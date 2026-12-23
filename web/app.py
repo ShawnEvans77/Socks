@@ -14,8 +14,8 @@ from urllib.parse import urlsplit
 from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
-from src.constants import guide
-from src.constants.payroll import DEFAULT_PAY_RATE
+from src import calendar_view, services
+from src.constants.payroll import DEFAULT_PAY_RATE, FIRST_PAY_PERIOD, LAST_PAY_PERIOD
 from src.constants.schedule import WEEKDAYS
 from src.objects.pay_table import PayTable
 from src.objects.schedule_table import ScheduleTable
@@ -35,8 +35,6 @@ from src.utils.database import (
     read_starter,
 )
 
-from . import calendar_view, services
-
 DIST = Path(__file__).resolve().parent / "dist"
 # Named here because looking a type up makes Windows read the whole registry,
 # which is slow and can even call a .js file plain text.
@@ -50,8 +48,6 @@ _FILE_TYPES = {
     ".pdf": "application/pdf",
 }
 _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
-_FIRST_PERIOD = guide.PeriodLength.first_period.value
-_LAST_PERIOD = guide.PeriodLength.last_period.value
 
 
 def _day_date(value: str, known_year: int | None = None) -> str:
@@ -197,13 +193,9 @@ def create_app(
     # ── Home ─────────────────────────────────────────────────────────────────
 
     def saved_timesheets() -> list[dict]:
-        folder = app.config["OUTPUT_DIR"]
-        if not folder.is_dir():
-            return []
-        files = [(path.name, path.stat().st_mtime) for path in folder.glob("*.pdf") if path.is_file()]
         return [
-            {"file": name, "version": int(saved)}
-            for name, saved in sorted(files, key=lambda pair: pair[1], reverse=True)
+            {"file": path.name, "version": int(saved)}
+            for path, saved in services.saved_timesheets(app.config["OUTPUT_DIR"])
         ]
 
     def _describe_saved(sheets: list[dict], employees, pay_table: PayTable, today: dt.date):
@@ -317,14 +309,12 @@ def create_app(
 
     # ── Timesheet ────────────────────────────────────────────────────────────
 
-    def _period_choices(pay_table: PayTable) -> dict:
-        """The periods around today as big choices, then every period, newest first."""
+    def _period_choices(pay_table: PayTable) -> list[dict]:
+        """Every pay period, newest first."""
         today = dt.date.today()
         current = services.current_pay_period(pay_table, today)
         periods = pay_table.get_pay_dict()
         numbers = sorted(periods, key=lambda number: periods[number][0])
-        ended = sum(periods[number][1].date() < today for number in numbers)
-        near = numbers[max(0, ended - 1):ended + (2 if current else 1)]
 
         def choice(number):
             # The list runs across years, so both dates always say their year.
@@ -336,10 +326,7 @@ def create_app(
                 "now": number == current,
             }
 
-        return {
-            "near": [choice(number) for number in near],
-            "all": [choice(number) for number in reversed(numbers)] if len(numbers) > len(near) else [],
-        }
+        return [choice(number) for number in reversed(numbers)]
 
     def _day_json(day: services.Day) -> dict:
         works = day.works_by_default
@@ -487,7 +474,7 @@ def create_app(
                 errors[key] = str(exc)
 
         if employee is not None and not employee.emplid and not _text(data, "emplid"):
-            values["emplid"] = employee.emplid  # saved without one, and can stay that way
+            values["emplid"] = None  # saved without one, and can stay that way
         else:
             check("emplid", parse_emplid)
             if any(
@@ -560,23 +547,12 @@ def create_app(
 
         if not errors and not day_errors:
             try:
-                if values["emplid"] != employee.emplid:
-                    db.set_employee_emplid(employee.name, values["emplid"])
-                if values["payRate"] != employee.pay_rate:
-                    db.set_employee_pay_rate(employee.name, values["payRate"])
-                if values["department"] != employee.department:
-                    db.set_employee_department(employee.name, values["department"])
-                if values["deptNumber"] != employee.dept_number:
-                    db.set_employee_dept_number(employee.name, values["deptNumber"])
-                if values["extension"] != employee.extension:
-                    db.set_employee_extension(employee.name, values["extension"])
-                for weekday, segments in enumerate(values["schedule"]):
-                    if tuple(segments) != tuple(employee.schedule[weekday]):
-                        db.set_employee_schedule(employee.name, weekday, segments)
-                if new_name != employee.name:
-                    db.rename_employee(employee.name, new_name)
+                db.update_employee(
+                    employee.name, new_name, values["schedule"], values["emplid"], values["payRate"],
+                    values["department"], values["deptNumber"], values["extension"],
+                )
             except DatabaseError as exc:
-                errors["emplid"] = str(exc)
+                errors["emplid" if str(exc).startswith("EMPLID") else "first"] = str(exc)
         if errors or day_errors:
             return jsonify(errors=errors, dayErrors=day_errors), 422
         return jsonify(message="Saved.")
@@ -608,7 +584,7 @@ def create_app(
             rows=calendar_view.period_rows(periods, services.current_pay_period(load_pay_table(db))),
             years=[year for year in years if db.count_pay_periods_in_year(year) > 0],
             missing=len(db.missing_pay_periods(backup_pay_periods())),
-            next=calendar_view.next_period_defaults(periods, _FIRST_PERIOD, _LAST_PERIOD),
+            next=calendar_view.next_period_defaults(periods, FIRST_PAY_PERIOD, LAST_PAY_PERIOD),
         )
 
     def _pay_period_error(error: Exception):

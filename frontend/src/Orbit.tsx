@@ -5,7 +5,7 @@ import { fromIso } from './api'
 // only ever turns, so the browser moves it without drawing anything again.
 
 /** A point on a circle. 0 degrees is the top, and it goes clockwise. */
-export const at = (radius: number, degrees: number) => {
+const at = (radius: number, degrees: number) => {
   const angle = (degrees - 90) * Math.PI / 180
   return `${(radius * Math.cos(angle)).toFixed(2)} ${(radius * Math.sin(angle)).toFixed(2)}`
 }

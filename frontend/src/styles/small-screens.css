@@ -1,10 +1,4 @@
 /* Smaller screens. */
-@media (max-width: 1119px) {
-  .hanging span + span {
-    display: none;
-  }
-}
-
 @media (max-width: 960px) {
   /* Leaves room for the sock. */
   .ask .display {
@@ -137,9 +131,6 @@
 
   .is-week .tile {
     min-height: 60px;
-  }
-
-  .is-week .tile {
     padding-inline: 0;
   }
 

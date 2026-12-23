@@ -5,7 +5,6 @@ import { Dialog, Field, focusFirstError, Icon, Loading, Trouble, useTalk } from 
 
 type Editing = { number: string; isNew: boolean; values: PeriodDates }
 
-
 export function PayPeriodsPage() {
   const { data, error, reload } = useData<PayPeriods>('/api/pay-periods')
   const { say, confirm } = useTalk()

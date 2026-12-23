@@ -3,7 +3,7 @@ import {
 } from 'react'
 import { Link } from 'react-router'
 import type { ApiError } from './api'
-import { HangingSocks } from './Sock'
+import { HangingSock } from './Sock'
 
 // ── Icons ──
 
@@ -43,7 +43,7 @@ export function Trouble({ error }: { error: ApiError }) {
   return (
     <section className="page ask">
       <title>Something went wrong - Socks</title>
-      <HangingSocks names={['lost']} size={170} />
+      <HangingSock name="lost" />
       <h1 className="display">{error.status === 404 ? 'Not found' : 'Something went wrong'}</h1>
       <p className="lead">{error.message}</p>
       <Link className="btn go" to="/">Back to the start</Link>

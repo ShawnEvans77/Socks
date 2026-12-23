@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from 'react'
+import { useId } from 'react'
 
 // Everyone gets a sock. The same name always gives the same one.
 
@@ -81,15 +81,11 @@ export function EmptySock({ size = 64 }: { size?: number }) {
   )
 }
 
-/** Socks hanging from the header, each on a string of its own length. */
-export function HangingSocks({ names, size }: { names: string[]; size: number }) {
+/** Someone's sock, hanging from the header on a string. */
+export function HangingSock({ name }: { name: string }) {
   return (
     <div className="hanging" aria-hidden="true">
-      {names.map((name, n) => (
-        <span key={`${name} ${n}`} style={{ '--drop': `${[22, 58, 34][n % 3]}px`, animationDelay: `${-n * 1.3}s` } as CSSProperties}>
-          <i /><Sock name={name} size={size} />
-        </span>
-      ))}
+      <span><i /><Sock name={name} size={170} /></span>
     </div>
   )
 }

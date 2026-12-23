@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { ApiError, fromIso, post, toIso, useData } from '../api'
+import { ApiError, fromIso, post, toIso, useData, type DaysOff } from '../api'
 import { CloseButton, Icon, Loading, Trouble, useTalk } from '../ui'
 
 const say = (date: Date, options: Intl.DateTimeFormatOptions) => date.toLocaleDateString('en-US', options)
 
 export function DaysOffPage() {
-  const { data, error, reload } = useData<{ dates: string[]; missing?: string[] }>('/api/days-off')
+  const { data, error, reload } = useData<DaysOff>('/api/days-off')
   const talk = useTalk()
   const [today] = useState(() => toIso(new Date()))
   const [month, setMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
@@ -13,13 +13,13 @@ export function DaysOffPage() {
   if (error) return <Trouble error={error} />
   if (!data) return <Loading />
 
-  const off = new Set(data.dates)
-  const missing = data.missing ?? []
+  const { dates, missing } = data
+  const off = new Set(dates)
   const year = month.getFullYear()
   const length = new Date(year, month.getMonth() + 1, 0).getDate()
   const days = Array.from({ length }, (_, n) => new Date(year, month.getMonth(), n + 1))
-  const thisYear = data.dates.filter((date) => date.startsWith(`${year}-`))
-  const years = [...new Set(data.dates.map((date) => date.slice(0, 4)))]
+  const thisYear = dates.filter((date) => date.startsWith(`${year}-`))
+  const years = [...new Set(dates.map((date) => date.slice(0, 4)))]
   const move = (step: number) => setMonth(new Date(year, month.getMonth() + step, 1))
 
   async function run(action: string, body: object) {
@@ -86,7 +86,7 @@ export function DaysOffPage() {
         <section className="card" aria-labelledby="list">
           <h2 id="list">Closed in {year}</h2>
           {thisYear.length ? (
-            <ul className="rows off-list">
+            <ul className="off-list">
               {thisYear.map((iso) => {
                 const name = say(fromIso(iso), { weekday: 'short', month: 'short', day: 'numeric' })
                 return (

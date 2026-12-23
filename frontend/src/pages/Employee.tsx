@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError, post, useData, WEEKDAYS, type Employee, type Employees, type Refusal } from '../api'
-import { DayTile, Hours, isBlank, isReady, sameLabel } from '../days'
+import { DayTile, Hours, isBlank, sameHours, sameLabel } from '../days'
 import { Sock } from '../Sock'
 import { addHours, NO_TIMES, readDay, type Times } from '../time'
 import { Field, focusFirstError, Icon, Loading, Rolling, Trouble, useTalk } from '../ui'
@@ -43,9 +43,7 @@ function Form({ employee, defaults }: Employees & { employee?: Employee }) {
   const lastTyped = useRef<number | null>(null)
 
   const picked = days.flatMap((day, n) => (day.picked ? [{ ...day, n }] : []))
-  const blank = picked.filter((day) => isBlank(day.times))
-  const ready = picked.filter((day) => isReady(day.times))
-  const source = ready.find((day) => day.n === lastTyped.current) ?? ready[0]
+  const { ready, blank, source } = sameHours(picked, lastTyped.current)
   const total = addHours(ready.map((day) => readDay(day.times).hours))
 
   function setDay(n: number, change: Partial<{ times: Times; picked: boolean }>) {

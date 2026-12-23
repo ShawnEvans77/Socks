@@ -1,9 +1,9 @@
 from ..constants import guide
 from ..constants.schedule import DAYS_PER_WEEK, weekday_index
-from ..objects import clock
-from ..utils import places
 from ..utils.database import (
     ValidationError,
+    add_hours,
+    day_hours,
     format_pay_rate,
     normalize_shift_segments,
     normalize_weekday_segments,
@@ -13,36 +13,53 @@ from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 import re
+import threading
 
 # pypdf and reportlab are slow to import, so they load with the first timesheet
 # (or ahead of it, with warm_up) instead of holding up the start of the app.
 
 
+# A reader keeps what it has read so far, so only one timesheet may copy it at a time.
+_template_lock = threading.Lock()
+
+
 @lru_cache(maxsize=2)
-def _unpacked_template(path: str, _modified: int) -> bytes:
-    """The template without its compressed object streams.
+def _read_template(path: str, _modified: int):
+    from pypdf import PdfReader
 
-    pypdf takes about three times as long to open the packed original, so it is
-    unpacked once and every later timesheet starts from this copy.
-    """
-    from pypdf import PdfWriter
-
-    buffer = BytesIO()
-    PdfWriter(path).write(buffer)
-    return buffer.getvalue()
+    return PdfReader(path)
 
 
 def _open_template(path: str):
+    """A new copy of the template to fill in. Copying it is much quicker than reading it again."""
     from pypdf import PdfWriter
 
-    return PdfWriter(BytesIO(_unpacked_template(path, Path(path).stat().st_mtime_ns)))
+    with _template_lock:
+        return PdfWriter(clone_from=_read_template(path, Path(path).stat().st_mtime_ns))
 
 
 def warm_up(template: str) -> None:
     """Do the slow one-time work before the first timesheet needs it."""
     import reportlab.pdfgen.canvas  # noqa: F401
 
-    _unpacked_template(template, Path(template).stat().st_mtime_ns)
+    _open_template(template)
+
+
+# Small words inside a name, such as "Nadia de la Cruz", print the way they were typed.
+_SMALL_WORDS = {"al", "bin", "da", "das", "de", "del", "della", "den", "der", "di", "dos", "du", "el",
+                "ibn", "la", "las", "los", "ten", "ter", "van", "von", "y"}
+
+
+def printed_name(name: str) -> str:
+    """"mary ann McDonald" as "Mary Ann McDonald". A word in all capitals becomes "Shawn"."""
+    words = []
+    for word in name.split():
+        if word.isupper():
+            word = word.capitalize()
+        elif not words or word not in _SMALL_WORDS:
+            word = word[0].capitalize() + word[1:]
+        words.append(word)
+    return " ".join(words)
 
 
 class _Marks:
@@ -240,7 +257,7 @@ class SheetWriter:
         """Print the employee's full name on the Prepared by line."""
         from reportlab.pdfbase.pdfmetrics import stringWidth
 
-        name = f"{self.first_name.capitalize()} {self.last_name.capitalize()}"
+        name = f"{printed_name(self.first_name)} {printed_name(self.last_name)}"
         line_left, line_width, baseline = 28.8, 155.2, 63.5
         text_width = stringWidth(name, "Helvetica", 10)
         overlay_canvas.setFont("Helvetica", 10)
@@ -269,13 +286,13 @@ class SheetWriter:
         '''Writes the person's last name to time the time sheet.'''
 
         last_name_field = SheetWriter.txt_field(guide.Indices.last_name_index.value)
-        self.update_field(last_name_field, self.last_name.capitalize())
+        self.update_field(last_name_field, printed_name(self.last_name))
 
     def write_first_name(self):
         '''Write this person's first name to the time sheet.'''
 
         first_name_field = SheetWriter.txt_field(guide.Indices.first_name_index.value)
-        self.update_field(first_name_field, self.first_name.capitalize())
+        self.update_field(first_name_field, printed_name(self.first_name))
 
     def write_pay_period(self):
         """Write the pay period, with its dates unless the settings say only the number."""
@@ -325,7 +342,7 @@ class SheetWriter:
         missed_days = schedule_table.get_missed_days(self.name)
         missed_split_shifts = schedule_table.get_missed_split_shifts(self.name)
         extra_days = schedule_table.get_extra_days(self.name)
-        week_totals = [0.0] * len(guide.Indices.sub_totals_indices.value)
+        week_hours = [[] for _ in guide.Indices.sub_totals_indices.value]
 
         for index, date in enumerate(self.dates):
             segments, worked = self._segments_for_date(
@@ -339,14 +356,11 @@ class SheetWriter:
             if not worked:
                 continue
 
-            hours = round(
-                sum(clock.Clock(start) - clock.Clock(end) for start, end in segments),
-                2,
-            )
-            week_totals[index // DAYS_PER_WEEK] += hours
+            hours = day_hours(segments)
+            week_hours[index // DAYS_PER_WEEK].append(hours)
             self._write_worked_day(index, segments, hours)
 
-        self._write_totals(week_totals)
+        self._write_totals([add_hours(hours) for hours in week_hours])
 
     @staticmethod
     def _segments_for_date(
@@ -410,7 +424,7 @@ class SheetWriter:
             for index in indices:
                 self.update_field(SheetWriter.txt_field(index), f"{total:g}")
 
-        total_hours = sum(week_totals)
+        total_hours = add_hours(week_totals)
         for index in guide.Indices.total_hours_index.value:
             self.update_field(SheetWriter.txt_field(index), f"{total_hours:g}")
 
@@ -464,14 +478,6 @@ class SheetWriter:
         overlay_canvas.setFillColorRGB(0, 0, 0)
         overlay_canvas.drawString(first_x, first_y, labels[0])
         overlay_canvas.drawString(second_x, second_y, labels[1])
-
-    def output_timesheet(self, output_file_name: str):
-        '''Creates a file with the timesheet stored in PDF form.'''
-
-        output_folder = places.timesheets()
-        output_folder.mkdir(parents=True, exist_ok=True)
-        self.set_title(Path(output_file_name).stem)
-        self.writer.write(output_folder / output_file_name)
 
     def set_title(self, title: str):
         """Set the PDF's document title.

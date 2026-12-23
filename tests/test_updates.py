@@ -8,7 +8,6 @@ import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
-# Imported first so the app's shared tables never touch the real database.
 from tests.support import SocksDatabase
 
 from app import menu

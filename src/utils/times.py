@@ -18,6 +18,14 @@ def not_a_time(text: str, label: str = "") -> str:
     text = " ".join(str(text).split())
     shown = f"{text[:11]}…" if len(text) > 12 else text
     return f"{label} “{shown}” isn't a time. {FORMAT}".lstrip()
+
+
+def spoken_time(value: str) -> str:
+    """A stored time the way people write it: "2:15PM" as "2:15 PM"."""
+
+    return re.sub(r"\s*([AP]M)$", r" \1", value.strip().upper())
+
+
 _TYPED = re.compile(r"([0-9]{1,2})(?:[:.]?([0-5][0-9]))? ?(?:([ap])\.?(?:m\.?)?)?")
 
 

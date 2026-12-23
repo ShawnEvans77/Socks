@@ -1,0 +1,50 @@
+# Tests every change. Version tags are tested by release.yml instead.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: release/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Test and build the pages
+        working-directory: frontend
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci
+          npm test
+          npm run build
+
+      # git status sees new files too, and treats line endings the way a commit does.
+      - name: Check that web/dist is this build
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $changed = git status --porcelain web/dist
+          if ($changed) { throw "web/dist is not what frontend builds. Run npm run build there and commit it.`n$($changed -join "`n")" }
+
+      - name: Test
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          pip install -r release/requirements.txt
+          python -m unittest

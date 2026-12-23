@@ -35,6 +35,10 @@ export interface Saved {
   number: number | null
 }
 
+export interface Timesheets {
+  timesheets: Saved[]
+}
+
 export interface Home {
   employees: Employee[]
   period: Period | null
@@ -56,7 +60,8 @@ export type PeriodChoice = Period & { now: boolean }
 export interface Sheet {
   employee: Employee
   period: Period | null
-  choices: { near: PeriodChoice[]; all: PeriodChoice[] }
+  /** Every pay period, newest first. */
+  choices: PeriodChoice[]
   days: Day[]
 }
 
@@ -100,6 +105,12 @@ export interface PayPeriods {
   years: string[]
   missing: number
   next: PeriodDates & { period: string }
+}
+
+export interface DaysOff {
+  dates: string[]
+  /** Days off that come with Socks and aren't in the list. */
+  missing: string[]
 }
 
 /** latest is set only when a newer Socks is out (and GitHub could be reached). */

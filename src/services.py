@@ -9,15 +9,17 @@ from __future__ import annotations
 import datetime as dt
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 
-from src.constants.payroll import DEFAULT_DEPARTMENT, DEFAULT_DEPT_NUMBER, DEFAULT_EXTENSION
-from src.constants.schedule import DAYS_PER_WEEK, weekday_index
-from src.objects.clock import Clock
-from src.objects.sheet_writer import SheetWriter
-from src.utils.times import not_a_time
-from src.utils.database import (
+from .constants.payroll import DEFAULT_DEPARTMENT, DEFAULT_DEPT_NUMBER, DEFAULT_EXTENSION
+from .constants.schedule import DAYS_PER_WEEK, weekday_index
+from .objects.sheet_writer import SheetWriter
+from .utils.times import not_a_time, spoken_time
+from .utils.database import (
     DATE_FORMAT,
     ValidationError,
+    add_hours,
+    day_hours,
     normalize_shift_segments,
     parse_date,
     parse_time,
@@ -83,14 +85,8 @@ def parse_intervals(start1, end1, start2, end2) -> tuple[tuple[str, str], ...]:
     return normalize_shift_segments(segments)
 
 
-def format_time(value: str) -> str:
-    """Show a stored time the way the hours fields write it: "2:15PM" as "2:15 PM"."""
-
-    return re.sub(r"\s*([AP]M)$", r" \1", value.strip().upper())
-
-
 def format_shifts(segments) -> str:
-    return ", ".join(f"{format_time(start)} to {format_time(end)}" for start, end in segments)
+    return ", ".join(f"{spoken_time(start)} to {spoken_time(end)}" for start, end in segments)
 
 
 def shift_minutes(segments) -> int:
@@ -108,7 +104,7 @@ def shift_minutes(segments) -> int:
 def shift_fields(segments) -> list[str]:
     """The four Start and End values for one day, blank where there is no shift."""
 
-    times = [format_time(value) for segment in segments[:2] for value in segment]
+    times = [spoken_time(value) for segment in segments[:2] for value in segment]
     return times + [""] * (4 - len(times))
 
 
@@ -182,6 +178,13 @@ def old_timesheet_file_name(name: str, pay_period: int) -> str:
     return f"{safe_last.capitalize()}_Timesheet_{int(pay_period)}.pdf"
 
 
+def saved_timesheets(folder: Path) -> list[tuple[Path, float]]:
+    """The PDFs in ``folder`` and when each was saved, newest first."""
+
+    files = [(path, path.stat().st_mtime) for path in folder.glob("*.pdf") if path.is_file()]
+    return sorted(files, key=lambda pair: pair[1], reverse=True)
+
+
 # ─── Pay periods ─────────────────────────────────────────────────────────────
 
 def current_pay_period(pay_table, today: dt.date | None = None) -> int | None:
@@ -202,10 +205,7 @@ class Day:
     date: dt.datetime
     scheduled: tuple[tuple[str, str], ...]
     is_holiday: bool
-    mode: str = "normal"  # normal, missed or custom
-    skipped: set[int] = field(default_factory=set)
     error: str = ""
-    hours: float = 0
 
     @property
     def name(self) -> str:
@@ -285,14 +285,12 @@ def _apply_answer(day: Day, answer: dict, changes: Changes) -> None:
         segments = parse_intervals(*times) if readable else ()
         if not segments:
             raise ValidationError("Enter the hours you worked on this day.")
-        day.mode = "custom"
         changes.extra_days[day.date] = segments
 
     elif kind in ("missed", "part") and not day.works_by_default:
         raise ValidationError("Nothing was scheduled on this day, so there is nothing to miss.")
 
     elif kind == "missed":
-        day.mode = "missed"
         changes.missed_days.add(day.date)
 
     elif kind == "part":
@@ -302,31 +300,17 @@ def _apply_answer(day: Day, answer: dict, changes: Changes) -> None:
             type(number) is int and number in numbers for number in skipped
         ):
             raise ValidationError("Pick which shift you missed.")
-        day.skipped = set(skipped)
-        changes.missed_split_shifts[day.date] = {day.scheduled[number] for number in day.skipped}
+        changes.missed_split_shifts[day.date] = {day.scheduled[number] for number in skipped}
 
     else:
         raise ValidationError("Say what happened on this day.")
 
 
-def mark_changes(days: list[Day], changes: Changes) -> None:
-    """Note on each day what ``changes`` says, for answers collected in the terminal."""
-
-    for day in days:
-        missed_shifts = changes.missed_split_shifts.get(day.date, ())
-        if day.date in changes.extra_days:
-            day.mode = "custom"
-        elif day.date in changes.missed_days:
-            day.mode = "missed"
-        else:
-            day.skipped = {n for n, shift in enumerate(day.scheduled) if shift in missed_shifts}
-
-
 def summarize(days: list[Day], changes: Changes) -> Summary:
-    """Work out each day's hours exactly the way the PDF writer does."""
+    """Add up the hours exactly the way the PDF writer does."""
 
     invalid_dates = {day.date for day in days if day.is_holiday}
-    week_totals = [0.0] * max(1, -(-len(days) // DAYS_PER_WEEK))
+    week_hours = [[] for _ in range(max(1, -(-len(days) // DAYS_PER_WEEK)))]
 
     for day in days:
         segments, worked = SheetWriter._segments_for_date(
@@ -337,15 +321,11 @@ def summarize(days: list[Day], changes: Changes) -> Summary:
             changes.missed_split_shifts,
             changes.extra_days,
         )
-        if not worked:
-            day.hours = 0
-            continue
-        day.hours = round(
-            sum(Clock(start) - Clock(end) for start, end in segments), 2
-        )
-        week_totals[day.index // DAYS_PER_WEEK] += day.hours
+        if worked:
+            week_hours[day.index // DAYS_PER_WEEK].append(day_hours(segments))
 
-    return Summary(week_totals, sum(week_totals))
+    week_totals = [add_hours(hours) for hours in week_hours]
+    return Summary(week_totals, add_hours(week_totals))
 
 
 def period_samples(pay_table) -> dict[str, str]:

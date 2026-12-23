@@ -1,4 +1,4 @@
-"""Date maths for the pay periods shown in the web app.
+"""Date maths for pay periods, shared by the web and terminal apps.
 
 Pure functions: dates go in as stored MM/DD/YYYY text and come out as plain
 values for JSON, so none of this touches the database or a request.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from src.utils.database import DATE_FORMAT
+from .utils.database import DATE_FORMAT
 
 
 def to_date(value: str | None) -> dt.date | None:

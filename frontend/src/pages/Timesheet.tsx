@@ -1,56 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
+import { hoursOf, loadDraft, lookOf, saveDraft, type Answer, type Draft } from '../answers'
 import { ApiError, fromIso, post, useData, type Day, type Made, type Period, type Refusal, type Sheet } from '../api'
-import { DayTile, Hours, isBlank, isReady, sameLabel, type Look } from '../days'
+import { DayTile, Hours, isReady, sameHours, sameLabel } from '../days'
 import { preloadPaper } from '../Paper'
 import { PeriodBox } from '../PeriodBox'
-import { HangingSocks } from '../Sock'
-import { addHours, readDay, toHours, type Times } from '../time'
+import { HangingSock } from '../Sock'
+import { addHours, readDay } from '../time'
 import { CloseButton, Field, focusFirstError, Icon, Loading, Rolling, Trouble } from '../ui'
-
-// What someone said about one day. "open" means picked, but not answered yet.
-interface Answer {
-  picked: boolean
-  kind: 'open' | 'missed' | 'part' | 'custom'
-  skipped: number[]
-  times: Times
-}
-
-interface Draft {
-  emplid: string
-  answers: Record<number, Answer>
-}
-
-// ── Answers survive a refresh, Back and "Change something", until a new start ──
-
-const draftKey = (name: string, period: number) => `socks ${name}, ${period}`
-
-// Kept apart from the answers, so changing the pay period doesn't ask for it again.
-const emplidKey = (name: string) => `socks ${name}, EMPLID`
-
-export function clearDraft(name: string, period: number) {
-  sessionStorage.removeItem(draftKey(name, period))
-  sessionStorage.removeItem(emplidKey(name))
-}
-
-function loadDraft(sheet: Sheet, period: number): Draft {
-  const draft: Draft = { emplid: sessionStorage.getItem(emplidKey(sheet.employee.name)) ?? '', answers: {} }
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(draftKey(sheet.employee.name, period)) ?? 'null') as Draft['answers'] | null
-    if (!saved) return draft
-    for (const [n, answer] of Object.entries(saved)) {
-      // The schedule can have changed since. Keep only answers that still fit.
-      const day = sheet.days[Number(n)]!
-      const fits = day.rest === 'worked'
-        ? answer.kind !== 'part' || answer.skipped.every((shift) => shift < day.shifts.length)
-        : answer.kind === 'custom'
-      if (fits) draft.answers[Number(n)] = answer
-    }
-  } catch { /* unreadable: start clean */ }
-  return draft
-}
-
-// ── Page ──
 
 export function TimesheetPage() {
   preloadPaper()
@@ -67,7 +24,7 @@ export function TimesheetPage() {
 function Who({ name, period, onChange }: { name: string; period?: Period; onChange?: string }) {
   return (
     <>
-      <HangingSocks names={[name]} size={170} />
+      <HangingSock name={name} />
       <p className="who">
         <strong>{name}</strong>
         {period && <span>#{period.number}, {period.range}</span>}
@@ -79,8 +36,7 @@ function Who({ name, period, onChange }: { name: string; period?: Period; onChan
 
 function PickPeriod({ sheet }: { sheet: Sheet }) {
   const navigate = useNavigate()
-  const { employee, period, choices: { near, all } } = sheet
-  const choices = all.length ? all : near
+  const { employee, period, choices } = sheet
   const to = (number: number) => `/timesheet?${new URLSearchParams({ employee: employee.name, period: String(number) })}`
   return (
     <section className="page ask">
@@ -108,8 +64,7 @@ function Questions({ sheet, period }: { sheet: Sheet; period: Period }) {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    sessionStorage.setItem(draftKey(employee.name, period.number), JSON.stringify(draft.answers))
-    sessionStorage.setItem(emplidKey(employee.name), draft.emplid)
+    saveDraft(employee.name, period.number, draft)
   }, [draft, employee.name, period.number])
 
   const url = (step = '') => `/timesheet?${new URLSearchParams({
@@ -235,21 +190,6 @@ interface AskDaysProps {
   onSend: () => void
 }
 
-function hoursOf(day: Day, answer?: Answer) {
-  const kind = answer?.picked ? answer.kind : 'open'
-  if (kind === 'missed') return 0
-  if (kind === 'custom') return readDay(answer!.times).hours
-  return toHours(day.shifts.reduce((sum, shift, n) => sum + (kind === 'part' && answer!.skipped.includes(n) ? 0 : shift.minutes), 0))
-}
-
-function lookOf(day: Day, answer?: Answer): [Look, string] {
-  if (!answer?.picked) return [day.rest, { worked: 'Worked', off: 'Off', closed: 'Closed' }[day.rest]]
-  if (answer.kind === 'open') return ['open', 'What happened?']
-  if (answer.kind === 'missed') return ['missed', 'Missed']
-  if (answer.kind === 'part') return answer.skipped.length === day.shifts.length ? ['missed', 'Missed'] : ['extra', 'Part missed']
-  return ['extra', day.rest === 'worked' ? 'Different' : 'Extra']
-}
-
 function AskDays({ days, draft, refusal, busy, trouble, back, onChange, onSend }: AskDaysProps) {
   const { answers } = draft
   const [sent, setSent] = useState(false)
@@ -273,10 +213,8 @@ function AskDays({ days, draft, refusal, busy, trouble, back, onChange, onSend }
   }
 
   const picked = days.flatMap((day, n) => (answers[n]?.picked ? [{ day, n, answer: answers[n] }] : []))
-  const typed = picked.filter(({ answer }) => answer.kind === 'custom')
-  const blank = typed.filter(({ answer }) => isBlank(answer.times))
-  const ready = typed.filter(({ answer }) => isReady(answer.times))
-  const source = ready.find(({ n }) => n === lastTyped.current) ?? ready[0]
+  const typed = picked.flatMap((each) => (each.answer.kind === 'custom' ? [{ ...each, times: each.answer.times }] : []))
+  const { source, blank } = sameHours(typed, lastTyped.current)
   const total = addHours(days.map((day, n) => hoursOf(day, answers[n])))
 
   function send() {
