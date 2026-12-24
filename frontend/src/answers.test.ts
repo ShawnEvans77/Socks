@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { clearDraft, hoursOf, loadDraft, lookOf, saveDraft, type Answer } from './answers'
+import { clearDrafts, hoursOf, loadDraft, lookOf, saveDraft, type Answer } from './answers'
 import type { Day, Sheet } from './api'
 import { sameHours } from './days'
 import { NO_TIMES } from './time'
@@ -20,6 +20,8 @@ beforeEach(() => {
     getItem: (key: string) => kept.get(key) ?? null,
     setItem: (key: string, value: string) => kept.set(key, value),
     removeItem: (key: string) => kept.delete(key),
+    key: (n: number) => [...kept.keys()][n] ?? null,
+    get length() { return kept.size },
   })
 })
 
@@ -56,8 +58,14 @@ test('a draft comes back until it is cleared', () => {
   expect(loadDraft(sheet(split, off), '2026-12-13')).toEqual(draft)
   // Another pay period keeps only the EMPLID.
   expect(loadDraft(sheet(split, off), '2026-12-27')).toEqual({ emplid: '12345678', answers: {} })
-  clearDraft('Ada Test', '2026-12-13')
-  expect(loadDraft(sheet(split, off), '2026-12-13')).toEqual({ emplid: '', answers: {} })
+  saveDraft('Ada Test', '2026-12-27', draft)
+  saveDraft('Ada Testa', '2026-12-13', draft)
+  clearDrafts('Ada Test')
+  // Every pay period of theirs, since a new start can go on to any of them.
+  for (const start of ['2026-12-13', '2026-12-27']) {
+    expect(loadDraft(sheet(split, off), start)).toEqual({ emplid: '', answers: {} })
+  }
+  expect([...kept.keys()]).toEqual(['socks Ada Testa, 2026-12-13', 'socks Ada Testa, EMPLID'])
 })
 
 test('reads a draft saved by an earlier version', () => {

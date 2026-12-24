@@ -202,7 +202,10 @@ def forget() -> None:
 
 
 def download(release: Release) -> Path:
-    folder = Path(tempfile.mkdtemp(prefix=_FOLDER))
+    try:
+        folder = Path(tempfile.mkdtemp(prefix=_FOLDER))
+    except OSError as exc:
+        raise UpdateError("Couldn't save the update. Check that the disk isn't full and try again.") from exc
     path = folder / _INSTALLER
     try:
         with _open(release.installer, 30) as response, path.open("wb") as file:
@@ -211,9 +214,12 @@ def download(release: Release) -> Path:
     except Exception as exc:
         shutil.rmtree(folder, ignore_errors=True)
         raise UpdateError("Couldn't download the update. Check the internet connection and try again.") from exc
-    with path.open("rb") as file:
-        start = file.read(2)
-    if path.stat().st_size != release.size or start != b"MZ":
+    try:
+        with path.open("rb") as file:
+            whole = file.read(2) == b"MZ" and path.stat().st_size == release.size
+    except OSError:  # an antivirus can take the file away
+        whole = False
+    if not whole:
         shutil.rmtree(folder, ignore_errors=True)
         raise UpdateError("The update didn't download properly. Try again.")
     # Left for the installer, which is still running when Socks closes. The next start clears it.

@@ -316,6 +316,13 @@ class WebAppTests(unittest.TestCase):
             ("Shawn_Evans_Timesheet_1_2026.pdf", "Shawn Evans", 1, "2026-04-05")])
         self.make(status=404, period="1")
 
+    def test_the_employees_page_and_the_timesheet_round_hours_the_same(self):
+        shift = [("9AM", "12:20PM")]
+        self.db.create_employee("Ann Lee", weekly(mon=shift, tue=shift, thu=shift, fri=shift, sat=shift), "93")
+        people = {p["name"]: p["hours"] for p in self.get("/api/employees")["employees"]}
+        self.assertEqual(people["Ann Lee"], 16.65)
+        self.assertEqual(self.make(employee="Ann Lee")["weeks"][0], 16.65)
+
     def test_names_that_differ_only_in_punctuation_keep_their_own_timesheets(self):
         for name, emplid in (("Mary O'Brien", "91"), ("Mary OBrien", "92")):
             self.db.create_employee(name, weekly(mon=[("9AM", "5PM")]), emplid)

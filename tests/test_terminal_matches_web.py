@@ -146,6 +146,41 @@ class SameTimesheetTests(TerminalTestCase):
         self.assertIn("Type a date in it with the year, such as 04/04/2027.", printed)
         self.assertTrue((self.out / "Nadia_De_La_Cruz_Timesheet_4_2027.pdf").is_file())
 
+    def test_the_whole_name_can_be_typed_at_the_first_name(self):
+        for first, last in (("nadia de la cruz", ""), ("", "nadia de la  cruz")):
+            with self.subTest(first=first):
+                printed = self.type_in(app_main.main, first, last, "n", "4", "n")
+                self.assertIn("Welcome, Nadia De La Cruz!", printed)
+                self.assertEqual(self.shown_hours(printed), ("15", "6", "9"))
+
+    def test_a_missing_emplid_can_be_given_for_an_accented_name(self):
+        self.db.create_employee("Élodie Ng", SCHEDULE)
+        printed = self.type_in(app_main.main, "élodie", "ng", "90000009", "n", "4", "n")
+        self.assertIn("EMPLID saved", printed)
+        self.assertEqual(self.db.list_employees()[1].emplid, "90000009")
+
+    def while_answering(self, change):
+        """Make a timesheet, with ``change`` happening in the window halfway through."""
+        period = app_main._step_pay_period
+
+        def step():
+            change()
+            return period()
+
+        with patch.object(app_main, "_step_pay_period", step):
+            return self.type_in(app_main.main, "nadia de la", "cruz", "n", "4", "n")
+
+    def test_someone_deleted_halfway_is_explained(self):
+        printed = self.while_answering(lambda: self.db.delete_employee("Nadia de la Cruz"))
+        self.assertIn("Nadia De La Cruz isn't in Socks anymore.", printed)
+
+    def test_a_schedule_changed_halfway_prints_the_hours_of_the_pdf(self):
+        printed = self.while_answering(
+            lambda: self.db.set_employee_schedule("Nadia de la Cruz", 1, [("9AM", "5PM")]))
+        self.assertEqual(self.shown_hours(printed), ("15", "6", "9"))
+        text = PdfReader(self.out / "Nadia_De_La_Cruz_Timesheet_4_2026.pdf").pages[0].extract_text()
+        self.assertIn("15", text.split())
+
     def test_a_pdf_that_cannot_be_saved_is_explained(self):
         with patch.object(app_main, "write_over", side_effect=PermissionError):
             printed = self.type_in(app_main.main, "nadia de la", "cruz", "n", "4", "n")

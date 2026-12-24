@@ -146,6 +146,17 @@ class UpdateTests(unittest.TestCase):
                 updates.download(self.release(6))
         self.assertEqual(self.downloads(), before)
 
+    def test_disk_trouble_while_downloading_is_explained(self):
+        with patch.object(updates.tempfile, "mkdtemp", side_effect=OSError("full")):
+            with self.assertRaisesRegex(updates.UpdateError, "disk"):
+                updates.download(self.release(6))
+        before = self.downloads()
+        with patch.object(updates, "_open", return_value=io.BytesIO(b"MZ1234")), \
+                patch.object(Path, "stat", side_effect=PermissionError):
+            with self.assertRaises(updates.UpdateError):
+                updates.download(self.release(6))
+        self.assertEqual(self.downloads(), before)
+
     def test_the_last_update_is_cleared_once_it_is_old(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(updates.tempfile, "gettempdir", return_value=temp):
             old, fresh = Path(temp, "socks-update-old"), Path(temp, "socks-update-fresh")

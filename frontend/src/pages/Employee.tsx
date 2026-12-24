@@ -5,7 +5,7 @@ import { DayTile, Hours, isBlank, sameHours, sameLabel } from '../days'
 import { detailProblem, type Detail } from '../details'
 import { Sock } from '../Sock'
 import { addHours, NO_TIMES, readDay, type Times } from '../time'
-import { Field, focusFirstError, Icon, Loading, Rolling, Trouble, useTalk } from '../ui'
+import { Field, focusFirstError, Icon, Loading, Rolling, Trouble, useHere, useTalk } from '../ui'
 
 /** Adding someone and editing them are the same page. */
 export function EmployeePage() {
@@ -16,7 +16,7 @@ export function EmployeePage() {
   if (!data) return <Loading />
   const employee = data.employees.find((person) => person.name.toLowerCase() === name?.trim().toLowerCase())
   if (name !== null && !employee) return <Trouble error={new ApiError(404, { error: "That person isn't in Socks." })} />
-  return <Form employee={employee} {...data} />
+  return <Form key={employee?.name} employee={employee} {...data} />
 }
 
 function Form({ employee, defaults }: Employees & { employee?: Employee }) {
@@ -24,6 +24,7 @@ function Form({ employee, defaults }: Employees & { employee?: Employee }) {
   // The welcome sends the first person here, and they go on to start after.
   const after = useSearchParams()[0].get('then') === 'start' ? '/start' : '/employees'
   const { say, confirm } = useTalk()
+  const here = useHere()
   const [values, setValues] = useState<Record<Detail, string>>({
     first: employee?.first ?? '',
     last: employee?.last ?? '',
@@ -86,7 +87,7 @@ function Form({ employee, defaults }: Employees & { employee?: Employee }) {
         schedule: days.map((day) => (day.picked ? readDay(day.times).shown : NO_TIMES)),
       })
       say(message)
-      navigate(after)
+      if (here.current) navigate(after)
     } catch (problem) {
       const refusal = problem as ApiError
       setErrors(refusal.body)
@@ -100,7 +101,7 @@ function Form({ employee, defaults }: Employees & { employee?: Employee }) {
     if (!await confirm({ title: `Delete ${employee!.name}?`, note: "This can't be undone. Saved timesheets stay." })) return
     try {
       say((await post('/api/employees/delete', { name: employee!.name })).message)
-      navigate('/employees')
+      if (here.current) navigate('/employees')
     } catch (problem) {
       say((problem as ApiError).message, true)
     }

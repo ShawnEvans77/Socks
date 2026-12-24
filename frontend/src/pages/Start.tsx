@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router'
-import { clearDraft } from '../answers'
+import { clearDrafts } from '../answers'
 import { useData, type Home } from '../api'
 import { Sock } from '../Sock'
 import { Loading, Trouble } from '../ui'
@@ -51,7 +51,7 @@ export function StartPage() {
             <Link
               className="start-person"
               to={`/timesheet?${new URLSearchParams({ employee: person.name, ...(period && { period: period.start }) })}`}
-              onClick={() => period && clearDraft(person.name, period.start)}
+              onClick={() => clearDrafts(person.name)}
             >
               <Sock name={person.name} />
               <strong>{person.name}</strong>

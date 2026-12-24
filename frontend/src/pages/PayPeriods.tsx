@@ -166,7 +166,7 @@ function PeriodDialog({ editing, onClose, onSaved, onDelete }: PeriodDialogProps
   return (
     <Dialog title={isNew ? 'Add pay period' : `Pay period ${editing.number}`} onClose={onClose}>
       <form noValidate onSubmit={(event) => { event.preventDefault(); save() }}>
-        {problem && !['number', 'start', 'due', 'pay'].includes(problem.field) && <p className="alert" role="alert">{problem.text}</p>}
+        {problem && ![isNew && 'number', 'start', 'due', 'pay'].includes(problem.field) && <p className="alert" role="alert">{problem.text}</p>}
         <div className="fields">
           {isNew && (
             <Field label="Number" numeric value={number} error={numberProblem || (problem?.field === 'number' ? problem.text : '')}

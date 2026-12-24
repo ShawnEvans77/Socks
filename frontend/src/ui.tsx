@@ -140,6 +140,16 @@ export function Dialog({ title, children, onClose }: { title: string; children: 
   )
 }
 
+/** False once the page was left, so an answer that comes late doesn't pull anyone back. */
+export function useHere() {
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => { here.current = false }
+  }, [])
+  return here
+}
+
 // ── Messages and "are you sure" ──
 
 interface Question {

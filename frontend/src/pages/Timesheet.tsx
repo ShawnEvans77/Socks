@@ -8,7 +8,7 @@ import { preloadPaper } from '../Paper'
 import { PeriodBox } from '../PeriodBox'
 import { HangingSock } from '../Sock'
 import { addHours, readDay } from '../time'
-import { CloseButton, Field, focusFirstError, Icon, Loading, Rolling, Trouble } from '../ui'
+import { CloseButton, Field, focusFirstError, Icon, Loading, Rolling, Trouble, useHere } from '../ui'
 
 export function TimesheetPage() {
   preloadPaper()
@@ -63,6 +63,7 @@ function Questions({ sheet, period }: { sheet: Sheet; period: Period }) {
   const [draft, setDraft] = useState(() => loadDraft(sheet, period.start))
   const [refused, setRefused] = useState<Refusal>({})
   const [busy, setBusy] = useState(false)
+  const here = useHere()
 
   useEffect(() => {
     saveDraft(employee.name, period.start, draft)
@@ -90,7 +91,7 @@ function Questions({ sheet, period }: { sheet: Sheet; period: Period }) {
           .filter(([, answer]) => answer.picked)
           .map(([day, { kind, skipped, times }]) => ({ day: Number(day), kind, skipped, times: readDay(times).shown })),
       })
-      navigate('/timesheet/done', { state: made })
+      if (here.current) navigate('/timesheet/done', { state: made })
     } catch (problem) {
       const body = (problem as ApiError).body ?? { error: String(problem) }
       setRefused(body)

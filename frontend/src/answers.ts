@@ -25,9 +25,12 @@ const draftKey = (name: string, start: string) => `socks ${name}, ${start}`
 // Kept apart from the answers, so changing the pay period doesn't ask for it again.
 const emplidKey = (name: string) => `socks ${name}, EMPLID`
 
-export function clearDraft(name: string, start: string) {
-  sessionStorage.removeItem(draftKey(name, start))
-  sessionStorage.removeItem(emplidKey(name))
+/** Forget everything said for this person, whichever pay period it was about. */
+export function clearDrafts(name: string) {
+  const keys = Array.from({ length: sessionStorage.length }, (_, n) => sessionStorage.key(n)!)
+  for (const key of keys) {
+    if (key.startsWith(draftKey(name, ''))) sessionStorage.removeItem(key)
+  }
 }
 
 export function saveDraft(name: string, start: string, draft: Draft) {

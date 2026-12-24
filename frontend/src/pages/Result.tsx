@@ -34,7 +34,7 @@ export function ResultPage() {
         </dl>
 
         <p className="actions">
-          <a className="btn go" href={downloadUrl(file)}><Icon name="download" />Download PDF</a>
+          <a className="btn go" href={downloadUrl(file)} download><Icon name="download" />Download PDF</a>
           <a className="btn" href={pdf} target="_blank" rel="noopener">Open PDF</a>
         </p>
         <p className="links">

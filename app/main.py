@@ -5,7 +5,7 @@ from src import services
 from src.constants import guide
 from src.objects.sheet_writer import warm_up
 from src.utils import places
-from src.utils.database import DatabaseError
+from src.utils.database import DatabaseError, NotFoundError
 from src.utils.files import write_over
 
 from . import console
@@ -35,9 +35,7 @@ def _step_employee() -> tuple[str, str]:
             console.blank()
             continue
 
-        display_name = console.color(
-            f"{first.title()} {last.title()}", console.Color.BOLD
-        )
+        display_name = console.color(full_name.strip().title(), console.Color.BOLD)
         console.success(f"Welcome, {display_name}!")
         if schedule_table.get_emplid(full_name):
             console.info("Using the EMPLID saved for this employee.")
@@ -143,12 +141,15 @@ def _generate(first: str, last: str, pay_period: str) -> str:
     name = f"{first} {last}"
     everyone = schedule_table.db.list_employees()
     employee = services.find_employee(everyone, name)
+    if employee is None:
+        raise NotFoundError(f"{name.strip().title()} isn't in Socks anymore.")
     changes = services.Changes(
         schedule_table.get_missed_days(name),
         schedule_table.get_missed_split_shifts(name),
         schedule_table.get_extra_days(name),
     )
-    days = services.build_days(pay_table, employee.schedule, pay_period)
+    # The schedule the questions were about, even if it was changed since.
+    days = services.build_days(pay_table, schedule_table.get(name), pay_period)
 
     file_name = services.timesheet_file_name(
         services.file_names(everyone)[employee.name],

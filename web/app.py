@@ -26,6 +26,7 @@ from src.utils.database import (
     DatabaseError,
     SocksDatabase,
     ValidationError,
+    add_hours,
     create_from_starter,
     parse_department,
     parse_dept_number,
@@ -158,7 +159,6 @@ def create_app(
     # ── Shared pieces ────────────────────────────────────────────────────────
 
     def _employee_json(employee) -> dict:
-        minutes = sum(services.shift_minutes(segments) for segments in employee.schedule)
         return {
             "name": employee.name,
             "first": employee.first,
@@ -168,7 +168,8 @@ def create_app(
             "department": employee.department,
             "deptNumber": employee.dept_number,
             "extension": employee.extension,
-            "hours": round(minutes / 60, 2),
+            "hours": add_hours(
+                round(services.shift_minutes(day) / 60, 2) for day in employee.schedule),
             "schedule": [services.shift_fields(segments) for segments in employee.schedule],
         }
 

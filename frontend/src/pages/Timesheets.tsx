@@ -55,7 +55,7 @@ export function TimesheetsPage() {
                     <strong>{name}</strong>
                     <span className="sheet-actions">
                       <a className="link" href={pdfUrl(sheet.file, sheet.version)} target="_blank" rel="noopener" aria-label={`Open ${spoken}`}>Open</a>
-                      <a className="link" href={downloadUrl(sheet.file)} aria-label={`Download ${spoken}`}>Download</a>
+                      <a className="link" href={downloadUrl(sheet.file)} download aria-label={`Download ${spoken}`}>Download</a>
                       <button type="button" className="link" aria-label={`Delete ${spoken}`} onClick={() => remove(sheet)}>Delete</button>
                     </span>
                   </li>
