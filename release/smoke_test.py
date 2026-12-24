@@ -85,7 +85,7 @@ def test_window(program: Path, home: Path, env: dict) -> tuple[int, str]:
         # Only a copy the installer made can be updated by it.
         assert update["installs"] == (program.parent / "unins000.exe").is_file()
 
-        week = [["09:00", "17:00", "", ""] if 1 <= day <= 3 else ["", "", "", ""] for day in range(7)]
+        week = [["9 AM", "5 PM", "", ""] if 1 <= day <= 3 else ["", "", "", ""] for day in range(7)]
         ask(home, url, "/api/employees/add", {
             "first": "Test", "last": "Person", "emplid": "12345678", "payRate": "20",
             "department": "Math", "deptNumber": "700-12", "extension": "0042", "schedule": week,
