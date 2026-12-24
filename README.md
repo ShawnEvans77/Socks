@@ -30,7 +30,7 @@ If you don't want an installer, open the website's [download page](https://socks
 
 You can also get both files from GitHub. Open the [latest release](https://github.com/ShawnEvans77/Socks/releases/latest) and download **SocksSetup.exe** or **Socks.zip** under **Assets**. The website gives you the same files.
 
-Socks updates itself after this. See [Updates](#updates).
+If you used the installer, Socks updates itself after this. See [Updates](#updates).
 
 To remove Socks, open **Settings > Apps** in Windows, find Socks and uninstall it. Your data and timesheets stay on your computer until you delete them.
 
@@ -105,6 +105,8 @@ If you delete a standard pay period or day off by accident, a **Restore** button
 ### Updates
 
 When a new version is out, a gold **update** button appears in the header. Press it, and Socks downloads the new version, installs it and opens again. Finish the timesheet you are making first. Your employees, pay periods and timesheets stay.
+
+If you use **Socks.zip**, the button opens the download page instead. Download the new **Socks.zip** there and unzip it in place of the old folder.
 
 Press the gear to see which version you have. If a new one is out, it also shows what's new in it. Press **Check for updates** to look again right away.
 
@@ -199,7 +201,7 @@ This copy keeps its own data, separate from the installed app. Employees, pay pe
 
 - A shift can't end before it starts, and two shifts on one day can't overlap or run back to back.
 - A time it can't read says which field it is and what was typed, such as *End time "4pmm" isn't a time.* Every wrong field turns red at once, not just the first one.
-- Pay period numbers go from 1 to 26, and a number can't be added twice. A new or changed pay period has to start on a Sunday, to match the timesheet.
+- Pay period numbers go from 1 to 26 and start over every year. A new or changed pay period has to start on a Sunday, to match the timesheet, and it can't cover the same days as another one.
 - Every employee needs an EMPLID before a timesheet can be made. Socks asks for it if it's missing.
 - Each employee has their own hourly pay, department, department number and extension, and all of them are printed on the timesheet.
 - Timesheets are named after the person, the pay period and its year, such as `Ada_Lovelace_Timesheet_24_2027.pdf`. Making the same one again replaces it.
