@@ -1,7 +1,6 @@
 from datetime import datetime
 
 from src import services
-from src.constants import schedule as schedule_rules
 from src.utils import times
 from src.utils.database import ValidationError, day_hours, normalize_shift_segments
 
@@ -75,16 +74,13 @@ class WorkDaysFlow:
             return
 
     def collect_missed_split_shifts(self, employee: str, pay_period: str) -> None:
-        schedule = self.schedule_table.get(employee)
         missed_days = self.schedule_table.get_missed_days(employee)
-        invalid_dates = set(self.pay_table.get_invalid_dates())
-        candidates = []
-
-        for date in self.pay_table.get_period_dates(pay_period):
-            shifts = schedule[schedule_rules.weekday_index(date)]
-            if len(shifts) > 1 and date not in missed_days and date not in invalid_dates:
-                candidates.extend((date, tuple(shift)) for shift in shifts)
-
+        candidates = [
+            (day.date, shift)
+            for day in self._days(employee, pay_period)
+            if day.works_by_default and len(day.scheduled) > 1 and day.date not in missed_days
+            for shift in day.scheduled
+        ]
         if not candidates:
             return
         if not console.yes_no("Did you miss one shift of a split day?"):
@@ -131,7 +127,10 @@ class WorkDaysFlow:
             console.info("No extra days recorded.")
             return
 
-        day_map = self._period_day_map(pay_period)
+        day_map = {
+            self.pay_table.date_str(date): date
+            for date in self.pay_table.get_period_dates(pay_period)
+        }
         missed_days = {
             *self.schedule_table.get_missed_days(employee),
             *self.schedule_table.get_missed_split_shifts(employee),
@@ -200,12 +199,6 @@ class WorkDaysFlow:
         return services.build_days(
             self.pay_table, self.schedule_table.get(employee), pay_period
         )
-
-    def _period_day_map(self, pay_period: str) -> dict[str, datetime]:
-        return {
-            self.pay_table.date_str(date): date
-            for date in self.pay_table.get_period_dates(pay_period)
-        }
 
     @staticmethod
     def _show_dates(label: str, day_map: dict[str, datetime]) -> None:

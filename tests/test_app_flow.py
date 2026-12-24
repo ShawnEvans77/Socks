@@ -3,12 +3,13 @@ import re
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
-from unittest.mock import patch
+from unittest.mock import create_autospec, patch
 
 from tests.support import (
     DuplicateError,
-    FakePayTable,
-    FakeScheduleTable,
+    PERIOD,
+    pay_table as FakePayTable,
+    schedule_table as FakeScheduleTable,
     WorkDaysFlow,
     app_main,
     crud_app,
@@ -35,7 +36,7 @@ class AppFlowTests(unittest.TestCase):
         output = StringIO()
 
         with use_guide_tables(schedule_table=schedule_table), \
-             patch.object(app_main, "_prompt", side_effect=inputs), \
+             patch.object(app_main.console, "prompt", side_effect=inputs), \
              redirect_stdout(output):
             result = app_main._step_employee()
 
@@ -48,7 +49,7 @@ class AppFlowTests(unittest.TestCase):
     def test_saved_emplid_does_not_prompt_again(self):
         schedule_table = FakeScheduleTable(emplid="90000001")
         with use_guide_tables(schedule_table=schedule_table), \
-             patch.object(app_main, "_prompt", side_effect=["shawn", "evans"]), \
+             patch.object(app_main.console, "prompt", side_effect=["shawn", "evans"]), \
              redirect_stdout(StringIO()):
             result = app_main._step_employee()
 
@@ -56,7 +57,7 @@ class AppFlowTests(unittest.TestCase):
 
     def test_extra_days_validate_dates_duplicates_and_time_order(self):
         schedule_table = FakeScheduleTable()
-        schedule_table.missed = {dt.datetime(2026, 4, 8)}
+        schedule_table.add_missed_days("Shawn Evans", {dt.datetime(2026, 4, 8)})
         pay_table = FakePayTable()
         inputs = [
             "04/08",                          # Conflicts with a missed day.
@@ -68,14 +69,13 @@ class AppFlowTests(unittest.TestCase):
             "2:15PM", "3:15PM",
         ]
 
-        with use_guide_tables(pay_table, schedule_table), \
-             patch.object(app_main.console, "yes_no", side_effect=[True, False, False]), \
+        with patch.object(app_main.console, "yes_no", side_effect=[True, False, False]), \
              patch.object(app_main.console, "prompt", side_effect=inputs), \
              redirect_stdout(StringIO()):
-            WorkDaysFlow(schedule_table, pay_table).collect_extra_days("Shawn", "Evans", 1)
+            WorkDaysFlow(schedule_table, pay_table).collect_extra_days("Shawn", "Evans", PERIOD)
 
         self.assertEqual(
-            schedule_table.extra,
+            schedule_table.get_extra_days("Shawn Evans"),
             {
                 dt.datetime(2026, 4, 9): (("9AM", "10:30AM"),),
                 dt.datetime(2026, 4, 10): (("2:15PM", "3:15PM"),),
@@ -91,14 +91,13 @@ class AppFlowTests(unittest.TestCase):
         ]
 
         pay_table = FakePayTable()
-        with use_guide_tables(pay_table, schedule_table), \
-             patch.object(app_main.console, "yes_no", side_effect=[True, True]), \
+        with patch.object(app_main.console, "yes_no", side_effect=[True, True]), \
              patch.object(app_main.console, "prompt", side_effect=inputs), \
              redirect_stdout(StringIO()):
-            WorkDaysFlow(schedule_table, pay_table).collect_extra_days("Shawn", "Evans", 1)
+            WorkDaysFlow(schedule_table, pay_table).collect_extra_days("Shawn", "Evans", PERIOD)
 
         self.assertEqual(
-            schedule_table.extra,
+            schedule_table.get_extra_days("Shawn Evans"),
             {
                 dt.datetime(2026, 4, 9): (
                     ("12PM", "2PM"), ("2:15PM", "3:15PM")
@@ -108,20 +107,17 @@ class AppFlowTests(unittest.TestCase):
 
     def test_declining_extra_days_clears_current_entries(self):
         schedule_table = FakeScheduleTable()
-        schedule_table.extra = {dt.datetime(2026, 4, 9): ("9AM", "10AM")}
-        with use_guide_tables(schedule_table=schedule_table), \
-             patch.object(app_main.console, "yes_no", return_value=False), \
+        schedule_table.add_extra_days("Shawn Evans", {dt.datetime(2026, 4, 9): ("9AM", "10AM")})
+        with patch.object(app_main.console, "yes_no", return_value=False), \
              redirect_stdout(StringIO()):
-            WorkDaysFlow(schedule_table, FakePayTable()).collect_extra_days("Shawn", "Evans", 1)
-        self.assertEqual(schedule_table.extra, {})
+            WorkDaysFlow(schedule_table, FakePayTable()).collect_extra_days("Shawn", "Evans", PERIOD)
+        self.assertEqual(schedule_table.get_extra_days("Shawn Evans"), {})
 
     def test_work_days_gate_skips_all_exception_questions_when_no(self):
         schedule_table = FakeScheduleTable()
-        schedule_table.missed = {dt.datetime(2026, 4, 8)}
-        schedule_table.missed_split_shifts = {
-            dt.datetime(2026, 4, 9): {("12PM", "2PM")}
-        }
-        schedule_table.extra = {dt.datetime(2026, 4, 10): (("9AM", "10AM"),)}
+        schedule_table.add_missed_days("Shawn Evans", {dt.datetime(2026, 4, 8)})
+        schedule_table.add_missed_split_shifts("Shawn Evans", {dt.datetime(2026, 4, 9): {("12PM", "2PM")}})
+        schedule_table.add_extra_days("Shawn Evans", {dt.datetime(2026, 4, 10): (("9AM", "10AM"),)})
         pay_table = FakePayTable()
         output = StringIO()
 
@@ -129,13 +125,13 @@ class AppFlowTests(unittest.TestCase):
              patch.object(app_main.console, "yes_no", return_value=False) as ask_yes_no, \
              patch.object(app_main.console, "prompt") as prompt, \
              redirect_stdout(output):
-            app_main._step_work_days("Shawn", "Evans", 1)
+            app_main._step_work_days("Shawn", "Evans", PERIOD)
 
         ask_yes_no.assert_called_once_with("Did anything change this pay period?")
         prompt.assert_not_called()
-        self.assertEqual(schedule_table.missed, set())
-        self.assertEqual(schedule_table.missed_split_shifts, {})
-        self.assertEqual(schedule_table.extra, {})
+        self.assertEqual(schedule_table.get_missed_days("Shawn Evans"), set())
+        self.assertEqual(schedule_table.get_missed_split_shifts("Shawn Evans"), {})
+        self.assertEqual(schedule_table.get_extra_days("Shawn Evans"), {})
         self.assertNotIn("Did you work an extra day", output.getvalue())
         self.assertIn("No schedule changes", output.getvalue())
 
@@ -148,7 +144,7 @@ class AppFlowTests(unittest.TestCase):
         with use_guide_tables(pay_table, schedule_table), \
              patch.object(app_main.console, "yes_no", side_effect=[True, False, False, False]) as ask_yes_no, \
              redirect_stdout(StringIO()):
-            app_main._step_work_days("Shawn", "Evans", 1)
+            app_main._step_work_days("Shawn", "Evans", PERIOD)
 
         self.assertEqual(
             [call.args[0] for call in ask_yes_no.call_args_list],
@@ -167,18 +163,17 @@ class AppFlowTests(unittest.TestCase):
         pay_table = FakePayTable()
         output = StringIO()
 
-        with use_guide_tables(pay_table, schedule_table), \
-             patch.object(app_main.console, "yes_no", return_value=True), \
+        with patch.object(app_main.console, "yes_no", return_value=True), \
              patch.object(app_main.console, "prompt", side_effect=["2"]), \
              redirect_stdout(output):
-            WorkDaysFlow(schedule_table, pay_table).collect_missed_split_shifts("Shawn Evans", 1)
+            WorkDaysFlow(schedule_table, pay_table).collect_missed_split_shifts("Shawn Evans", PERIOD)
 
         first_thursday = dt.datetime(2026, 4, 9)
         self.assertEqual(
             schedule_table.get_missed_split_shifts("Shawn Evans"),
             {first_thursday: {("2:15PM", "3:15PM")}},
         )
-        self.assertEqual(schedule_table.schedule[4], [
+        self.assertEqual(schedule_table.get("Shawn Evans")[4], [
             ("12PM", "2PM"), ("2:15PM", "3:15PM")
         ])
         self.assertIn("Thu 04/09  12PM - 2PM", output.getvalue())
@@ -190,11 +185,10 @@ class AppFlowTests(unittest.TestCase):
         schedule_table = FakeScheduleTable(schedule=schedule)
 
         pay_table = FakePayTable()
-        with use_guide_tables(pay_table, schedule_table), \
-             patch.object(app_main.console, "yes_no", return_value=True), \
+        with patch.object(app_main.console, "yes_no", return_value=True), \
              patch.object(app_main.console, "prompt", side_effect=["0", "1 1", "5", "1"]), \
              redirect_stdout(StringIO()):
-            WorkDaysFlow(schedule_table, pay_table).collect_missed_split_shifts("Shawn Evans", 1)
+            WorkDaysFlow(schedule_table, pay_table).collect_missed_split_shifts("Shawn Evans", PERIOD)
 
         self.assertEqual(
             schedule_table.get_missed_split_shifts("Shawn Evans"),
@@ -207,7 +201,7 @@ class AppFlowTests(unittest.TestCase):
         with use_guide_tables(pay_table=pay_table), \
              patch.object(app_main.console, "banner"), \
              patch.object(app_main, "_step_employee", return_value=("shawn", "evans")), \
-             patch.object(app_main, "_step_pay_period", return_value=19), \
+             patch.object(app_main, "_step_pay_period", return_value=PERIOD), \
              patch.object(app_main, "_step_work_days"), \
              patch.object(app_main, "_generate", return_value="Evans_Timesheet_19.pdf"), \
              redirect_stdout(output):
@@ -222,20 +216,20 @@ class AppFlowTests(unittest.TestCase):
 
     def test_global_exit_and_menu_local_q(self):
         with redirect_stdout(StringIO()), patch("builtins.input", return_value="q"):
-            self.assertEqual(app_main._prompt("input"), "q")
+            self.assertEqual(app_main.console.prompt("input"), "q")
             self.assertEqual(wrapper_module.Wrapper._prompt("input"), "q")
 
         with redirect_stdout(StringIO()), patch("builtins.input", return_value="EXIT()"):
-            with self.assertRaises(app_main.QuitApp):
-                app_main._prompt("input")
+            with self.assertRaises(app_main.console.QuitApp):
+                app_main.console.prompt("input")
             with self.assertRaises(wrapper_module.QuitApp):
                 wrapper_module.Wrapper._prompt("input")
 
         with redirect_stdout(StringIO()), patch("builtins.input", side_effect=["q", "y"]):
-            self.assertTrue(app_main._yn("yes or no"))
+            self.assertTrue(app_main.console.yes_no("yes or no"))
 
         with redirect_stdout(StringIO()), patch("builtins.input", side_effect=["maybe", "y"]):
-            self.assertTrue(app_main._yn("yes or no"))
+            self.assertTrue(app_main.console.yes_no("yes or no"))
 
         with redirect_stdout(StringIO()), patch("builtins.input", side_effect=["q", "y"]):
             self.assertTrue(wrapper_module.Wrapper._yes_no("yes or no"))
@@ -244,12 +238,7 @@ class AppFlowTests(unittest.TestCase):
             self.assertEqual(wrapper_module.Wrapper.fetch_weekday("weekday"), 3)
 
     def test_crud_menu_routes_sequential_choices_and_q_quits_menu(self):
-        calls = []
-
-        class RecordingWrapper:
-            def __getattr__(self, method_name):
-                return lambda: calls.append(method_name)
-
+        commands = create_autospec(wrapper_module.Wrapper, instance=True)
         expected = [
             "create_pay_period",
             "create_invalid_date",
@@ -278,12 +267,12 @@ class AppFlowTests(unittest.TestCase):
         choices = [str(number) for number in range(1, 24)] + ["q"]
 
         with redirect_stdout(StringIO()), \
-             patch.object(crud_app.wrapper, "Wrapper", return_value=RecordingWrapper()), \
+             patch.object(crud_app.wrapper, "Wrapper", return_value=commands), \
              patch.object(crud_app, "menu"), \
              patch("builtins.input", side_effect=choices):
             crud_app.main()
 
-        self.assertEqual(calls, expected)
+        self.assertEqual([call[0] for call in commands.method_calls], expected)
 
     def test_crud_menu_displays_employee_creation_and_contiguous_choices(self):
         output = StringIO()
@@ -313,6 +302,3 @@ class AppFlowTests(unittest.TestCase):
              patch("builtins.input", return_value="exit()"):
             crud_app.main()
         self.assertFalse(wrapper.called)
-
-if __name__ == '__main__':
-    unittest.main()

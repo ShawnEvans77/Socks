@@ -88,14 +88,14 @@ function VersionCheck() {
       setChecked(answer)
       window.dispatchEvent(new Event(CHECKED))
     } catch {
-      setChecked({ ...(shown ?? { current: '', latest: null, page: null, installs: false, released: null, notes: [] }), reached: false })
+      setChecked({ ...(shown ?? { current: '', latest: null, page: null, installs: false, notes: [] }), reached: false })
     } finally {
       setChecking(false)
     }
   }
 
   // Opened before GitHub was asked: ask now, so a new release shows without a click.
-  const unknown = data !== undefined && data.released === null
+  const unknown = data !== undefined && !data.reached
   useEffect(() => {
     if (unknown) void check()
   }, [unknown])
@@ -152,7 +152,7 @@ function PeriodOnPdf() {
       await post('/api/settings', { periodDates: next })
     } catch (refused) {
       setPicked(before)
-      setProblem(refused instanceof ApiError ? refused.message : "Couldn't save that.")
+      setProblem((refused as ApiError).message)
     } finally {
       setSaving(false)
     }

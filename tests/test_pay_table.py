@@ -33,7 +33,3 @@ class PayTableDateTests(unittest.TestCase):
         self.assertEqual(pay_table.end_date_string("2026-04-05"), "04/18/26")
         self.assertEqual(pay_table.due_date_string("2026-04-05"), "04/20/2026")
         self.assertEqual(pay_table.get_invalid_dates(), [dt.datetime(2026, 4, 8)])
-
-
-if __name__ == "__main__":
-    unittest.main()

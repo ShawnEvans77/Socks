@@ -39,7 +39,7 @@ function Wheel() {
           const sock = SOCKS[seat - 1]
           return (
             <span
-              key={seat} className={`seat${sock ? '' : ' is-empty'}`}
+              key={seat} className={`seat${sock ? '' : ''}`}
               style={{ '--at': `${seatAt(seat)}deg`, '--seat': seat } as CSSProperties}
             >
               <span className="swing">{sock ? <Sock name="" yarn={sock[0]} pattern={sock[1]} /> : <EmptySock />}</span>

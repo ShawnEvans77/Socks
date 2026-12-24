@@ -18,11 +18,8 @@ $Repo = 'ShawnEvans77/Socks'
 $Key = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E3B0B0D-3C0B-4C39-9F0B-50C5A1D6C7E1}_is1'
 
 function Get-Installed {
-    foreach ($root in 'HKCU:', 'HKLM:') {
-        $found = Get-ItemProperty "$root\$Key" -ErrorAction SilentlyContinue
-        if ($found.DisplayVersion) { return [version]$found.DisplayVersion }
-    }
-    [version]'0.0.0'
+    $found = Get-ItemProperty "HKCU:\$Key" -ErrorAction SilentlyContinue
+    if ($found.DisplayVersion) { [version]$found.DisplayVersion } else { [version]'0.0.0' }
 }
 
 function Get-Latest {

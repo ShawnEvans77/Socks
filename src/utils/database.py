@@ -17,7 +17,7 @@ from .times import not_a_time, spoken_time
 from contextlib import contextmanager
 from dataclasses import dataclass
 import datetime as d
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 import re
 import sqlite3
@@ -82,18 +82,11 @@ class Employee:
     dept_number: str = DEFAULT_DEPT_NUMBER
     extension: str = DEFAULT_EXTENSION
     last: str = ""
+    file_name: str = ""  # what the names of their timesheets start with
 
     @property
     def first(self) -> str:
         return self.name.removesuffix(self.last).strip()
-
-
-def default_database_path() -> str:
-    return str(places.database())
-
-
-def starter_database_path() -> str:
-    return str(places.starter_database())
 
 
 def create_from_starter(path: str | Path, starter: str | Path) -> bool:
@@ -172,6 +165,25 @@ def _last_name(name: str, saved: str) -> str:
     return saved if saved and f" {name}".endswith(f" {saved}") else split_name(name)[1]
 
 
+def _plain_file_name(name: str) -> str:
+    words = [re.sub(r"[^\w-]", "", word) for word in name.split()]
+    return "_".join(word[:1].upper() + word[1:] for word in words if word) or "Employee"
+
+
+def _new_file_name(cur, name: str) -> str:
+    """"Shawn_Evans", the whole name, so people who share a last name don't replace each
+    other's timesheets. Names that come out the same without their punctuation, such as Mary
+    O'Brien and Mary OBrien, get a number. It is saved, so nobody gets another's later."""
+
+    taken = {row[0].casefold() for row in cur.execute("SELECT file_name FROM employees")}
+    plain = file_name = _plain_file_name(name)
+    count = 1
+    while file_name.casefold() in taken:
+        count += 1
+        file_name = f"{plain}_{count}"
+    return file_name
+
+
 def _whole_name(name: str, last: str | None) -> tuple[str, str]:
     """The name to save and which part of it is the last name."""
 
@@ -196,6 +208,8 @@ def parse_name(value: str, which: str) -> str:
     name = " ".join(value.split())
     if not name:
         raise ValidationError(f"Type a {which} name.")
+    if not name.isprintable():
+        raise ValidationError(f"The {which} name has a character that can't be printed.")
     _check_length(name, MAX_NAME, f"The {which} name")
     return name
 
@@ -246,10 +260,7 @@ def parse_pay_rate(value: str | int | float | Decimal) -> str:
     # "1,000" is fine, but "9,50" must never become 950.
     if "," in typed and not re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", typed):
         raise ValidationError("Pay rate needs a period before the cents, such as 19.12.")
-    try:
-        rate = Decimal(raw)
-    except InvalidOperation as exc:
-        raise ValidationError("Pay rate must be a dollar amount, such as 19.12.") from exc
+    rate = Decimal(raw)
     if rate <= 0:
         raise ValidationError("Pay rate must be more than $0.00.")
     if rate > MAX_PAY_RATE:
@@ -307,19 +318,12 @@ def _labeled_time(value, label: str) -> str:
 
 
 def normalize_shift_segments(segments) -> tuple[tuple[str, str], ...]:
-    """Accept either one legacy start/end pair or an ordered list of shifts."""
-    if isinstance(segments, (tuple, list)) and len(segments) == 2 and all(
-        isinstance(value, str) for value in segments
-    ):
-        raw_segments = [] if not any(str(value).strip() for value in segments) else [segments]
-    else:
-        raw_segments = list(segments)
-
-    if len(raw_segments) > 2:
+    """Check one day's shifts and put them earliest first."""
+    if len(segments) > 2:
         raise ValidationError("A day can have at most two shifts.")
 
     parsed = []
-    for number, segment in enumerate(raw_segments):
+    for number, segment in enumerate(segments):
         if len(segment) != 2:
             raise ValidationError("Each shift needs a start time and an end time.")
         shift = "Second shift " if number else ""
@@ -387,11 +391,6 @@ def parse_period_start(value: str) -> str:
     return start
 
 
-def add_period_end(start_date: str) -> str:
-    start = d.datetime.strptime(parse_date(start_date), DATE_FORMAT)
-    return (start + d.timedelta(days=13)).strftime(DATE_FORMAT)
-
-
 def _dates(period: PayPeriod) -> tuple[d.datetime, d.datetime]:
     return tuple(
         d.datetime.strptime(parse_existing_date(value), DATE_FORMAT)
@@ -425,13 +424,33 @@ def period_clash(period: PayPeriod, saved) -> str:
     return ""
 
 
+def _checked_details(
+    schedule, emplid, pay_rate, department, dept_number, extension, saved=(None,) * 5
+) -> tuple:
+    """Everything about an employee but the name. What is the same as in ``saved`` can stay
+    as it is, even if it was saved before there were limits."""
+
+    if len(schedule) != 7:
+        raise ValidationError("An employee schedule must contain seven weekdays.")
+    return (
+        tuple(normalize_weekday_segments(weekday, day) for weekday, day in enumerate(schedule)),
+        *(
+            value if value is None or value == before else parse(value)
+            for value, before, parse in zip(
+                (emplid, pay_rate, department, dept_number, extension), saved,
+                (parse_emplid, parse_pay_rate, parse_department, parse_dept_number, parse_extension),
+            )
+        ),
+    )
+
+
 class SocksDatabase:
     """Database service for payroll periods, invalid dates, employees, and shifts."""
 
     def __init__(self, path: str | None = None):
         if not path:
-            path = default_database_path()
-            create_from_starter(path, starter_database_path())
+            path = str(places.database())
+            create_from_starter(path, places.starter_database())
         self.path = path
 
     def connect(self):
@@ -453,18 +472,8 @@ class SocksDatabase:
             cur = con.cursor()
             # All of it happens, or none: sqlite3 would save each table change on its own.
             cur.execute("BEGIN IMMEDIATE")
-            cur.execute(
-                """
-                CREATE TABLE IF NOT EXISTS payroll_schedule(
-                    pay_period TEXT,
-                    start_date TEXT,
-                    end_date TEXT,
-                    due_date TEXT,
-                    pay_date TEXT
-                )
-                """
-            )
-            cur.execute("CREATE TABLE IF NOT EXISTS days_off(invalid_dates TEXT)")
+            for sql in (PAYROLL_SCHEDULE_SQL, DAYS_OFF_SQL):
+                cur.execute(sql.replace("TABLE", "TABLE IF NOT EXISTS"))
             cur.execute("CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL)")
             cur.execute(
                 f"""
@@ -476,7 +485,8 @@ class SocksDatabase:
                     department TEXT NOT NULL DEFAULT '{DEFAULT_DEPARTMENT}',
                     dept_number TEXT NOT NULL DEFAULT '{DEFAULT_DEPT_NUMBER}',
                     extension TEXT NOT NULL DEFAULT '{DEFAULT_EXTENSION}',
-                    last_name TEXT NOT NULL DEFAULT ''
+                    last_name TEXT NOT NULL DEFAULT '',
+                    file_name TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
@@ -492,19 +502,24 @@ class SocksDatabase:
                     cur.execute(
                         f"ALTER TABLE employees ADD COLUMN {column} TEXT NOT NULL DEFAULT '{default}'"
                     )
-            if "last_name" not in employee_columns:
-                # Version 1.8 and earlier saved the name in one piece. See _last_name.
-                cur.execute("ALTER TABLE employees ADD COLUMN last_name TEXT NOT NULL DEFAULT ''")
+            # Version 1.8 and earlier saved the name in one piece, see _last_name, and 2.0.0
+            # and earlier worked the file name out each time.
+            for column in ("last_name", "file_name"):
+                if column not in employee_columns:
+                    cur.execute(f"ALTER TABLE employees ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+            for employee_id, name in cur.execute(
+                "SELECT employee_id, name FROM employees WHERE file_name='' ORDER BY employee_id"
+            ).fetchall():
+                cur.execute(
+                    "UPDATE employees SET file_name=? WHERE employee_id=?",
+                    (_new_file_name(cur, name), employee_id),
+                )
             if "budget" in employee_columns:
-                # Version 1.1 and earlier saved only the part after "885-".
-                cur.execute("UPDATE employees SET dept_number = '885-' || budget")
+                # Version 1.1 and earlier saved only the part after "885-". Opening a newer
+                # database adds the column back, without anything worth keeping.
+                if "dept_number" not in employee_columns:
+                    cur.execute("UPDATE employees SET dept_number = '885-' || budget")
                 cur.execute("ALTER TABLE employees DROP COLUMN budget")
-            legacy_schedule_exists = cur.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_schedule'"
-            ).fetchone()
-            segments_existed = cur.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_schedule_segments'"
-            ).fetchone()
             cur.execute(
                 """
                 CREATE TABLE IF NOT EXISTS employee_schedule_segments(
@@ -518,84 +533,14 @@ class SocksDatabase:
                 """
             )
 
-            if legacy_schedule_exists and not segments_existed:
-                legacy_rows = cur.execute(
-                    "SELECT employee_id, weekday, start_time, end_time FROM employee_schedule"
-                ).fetchall()
-                cur.executemany(
-                    """INSERT INTO employee_schedule_segments
-                       (employee_id, weekday, segment_index, start_time, end_time)
-                       VALUES(?,?,0,?,?)""",
-                    [row for row in legacy_rows if row[2] and row[3]],
-                )
-                cur.execute("DROP TABLE employee_schedule")
-
-            columns = {
-                row[1] for row in cur.execute("PRAGMA table_info(payroll_schedule)").fetchall()
-            }
-            due_column = "due_date" if "due_date" in columns else "''"
-            pay_column = "pay_date" if "pay_date" in columns else "''"
-
-            pay_rows = cur.execute(
-                f"""
-                SELECT rowid, pay_period, start_date, end_date,
-                       {due_column} AS due_date, {pay_column} AS pay_date
-                FROM payroll_schedule
-                ORDER BY rowid
-                """
-            ).fetchall()
-            invalid_rows = cur.execute(
-                "SELECT rowid, invalid_dates FROM days_off ORDER BY rowid"
-            ).fetchall()
-
-            unique_pay, seen = [], []
-            for _, pay_period, start_date, end_date, due_date, pay_date in pay_rows:
-                period, start = parse_pay_period(str(pay_period)), parse_existing_date(str(start_date))
-                day = d.datetime.strptime(start, DATE_FORMAT)
-                if not any(day == other or _same_number(period, day, number, other) for number, other in seen):
-                    seen.append((period, day))
-                    unique_pay.append((
-                        period,
-                        start,
-                        parse_existing_date(str(end_date)),
-                        parse_existing_date(str(due_date)) if due_date else "",
-                        parse_existing_date(str(pay_date)) if pay_date else "",
-                    ))
-
-            unique_invalid = []
-            seen_dates = set()
-            for _, invalid_date in invalid_rows:
-                date = parse_existing_date(str(invalid_date))
-                if date not in seen_dates:
-                    seen_dates.add(date)
-                    unique_invalid.append((date,))
-
-            # Usually nothing needs fixing, and then the file is left alone.
-            table_sql = dict(cur.execute("SELECT name, sql FROM sqlite_master WHERE type='table'"))
-            if (
-                [row[1:] for row in pay_rows] == unique_pay
-                and [row[1:] for row in invalid_rows] == unique_invalid
-                and all(
-                    table_sql[name].split() == sql.split()
-                    for name, sql in (
-                        ("payroll_schedule", PAYROLL_SCHEDULE_SQL), ("days_off", DAYS_OFF_SQL),
-                    )
-                )
-            ):
-                return
-
-            cur.execute("DROP TABLE payroll_schedule")
-            cur.execute("DROP TABLE days_off")
-            cur.execute(PAYROLL_SCHEDULE_SQL)
-            cur.execute(DAYS_OFF_SQL)
-            cur.executemany(
-                """
-                INSERT INTO payroll_schedule(pay_period,start_date,end_date,due_date,pay_date)
-                VALUES(?,?,?,?,?)
-                """,
-                unique_pay,
-            )
-            cur.executemany("INSERT INTO days_off(invalid_dates) VALUES(?)", unique_invalid)
+            table_sql = cur.execute(
+                "SELECT sql FROM sqlite_master WHERE name='payroll_schedule'").fetchone()[0]
+            if table_sql.split() != PAYROLL_SCHEDULE_SQL.split():
+                # Version 1.8 and earlier allowed each number only once.
+                cur.execute("ALTER TABLE payroll_schedule RENAME TO old_schedule")
+                cur.execute(PAYROLL_SCHEDULE_SQL)
+                cur.execute("INSERT INTO payroll_schedule SELECT * FROM old_schedule")
+                cur.execute("DROP TABLE old_schedule")
 
     def prints_period_dates(self) -> bool:
         """Whether the PDF says "22: 12/13/26 - 12/26/26" (the default) or only "22"."""
@@ -639,9 +584,10 @@ class SocksDatabase:
 
     def list_employees(self) -> list[Employee]:
         with self.connection() as con:
+            con.execute("BEGIN")  # both lists from the same moment
             employees = con.execute(
                 "SELECT employee_id, name, emplid, pay_rate, department, dept_number, extension, "
-                "last_name FROM employees ORDER BY employee_id"
+                "last_name, file_name FROM employees ORDER BY employee_id"
             ).fetchall()
             shifts = con.execute(
                 "SELECT employee_id, weekday, start_time, end_time "
@@ -660,8 +606,9 @@ class SocksDatabase:
                 tuple(tuple(day) for day in schedules[employee_id]),
                 *details,
                 _last_name(name, last),
+                file_name,
             )
-            for employee_id, name, emplid, *details, last in employees
+            for employee_id, name, emplid, *details, last, file_name in employees
         ]
 
     def create_employee(
@@ -677,25 +624,18 @@ class SocksDatabase:
     ) -> Employee:
         """Add someone. Without ``last``, the last name is the final word of ``name``."""
         name, last = _whole_name(name, last)
-        if len(schedule) != 7:
-            raise ValidationError("An employee schedule must contain seven weekdays.")
-
-        normalized_schedule = tuple(
-            normalize_weekday_segments(weekday, day) for weekday, day in enumerate(schedule)
-        )
-
-        normalized_emplid = parse_emplid(emplid) if emplid is not None else None
-        details = (
-            parse_pay_rate(pay_rate), parse_department(department),
-            parse_dept_number(dept_number), parse_extension(extension), last,
-        )
+        normalized_schedule, normalized_emplid, *details = _checked_details(
+            schedule, emplid, pay_rate, department, dept_number, extension)
+        details.append(last)
         with self.connection() as con:
             cur = con.cursor()
+            cur.execute("BEGIN IMMEDIATE")
+            details.append(_new_file_name(cur, name))
             try:
                 cur.execute(
                     "INSERT INTO employees"
-                    "(name, emplid, pay_rate, department, dept_number, extension, last_name) "
-                    "VALUES(?,?,?,?,?,?,?)",
+                    "(name, emplid, pay_rate, department, dept_number, extension, last_name, file_name) "
+                    "VALUES(?,?,?,?,?,?,?,?)",
                     (name, normalized_emplid, *details),
                 )
             except sqlite3.IntegrityError as exc:
@@ -711,18 +651,42 @@ class SocksDatabase:
         normalized = normalize_weekday_segments(weekday, segments)
         with self.connection() as con:
             cur = con.cursor()
-            employee = cur.execute(
-                "SELECT employee_id FROM employees WHERE name=? COLLATE NOCASE", (name.strip(),)
-            ).fetchone()
-            if not employee:
-                raise NotFoundError(f"Employee {name!r} does not exist.")
-            employee_id = employee[0]
+            employee_id, *_ = self._saved_row(cur, name)
             cur.execute(
                 "DELETE FROM employee_schedule_segments WHERE employee_id=? AND weekday=?",
                 (employee_id, weekday),
             )
             self._add_shifts(cur, employee_id, [(weekday, normalized)])
         return normalized
+
+    @staticmethod
+    def _saved_row(cur, name: str) -> tuple:
+        row = cur.execute(
+            "SELECT employee_id, name, emplid, pay_rate, department, dept_number, extension "
+            "FROM employees WHERE name=? COLLATE NOCASE", (name.strip(),)
+        ).fetchone()
+        if not row:
+            raise NotFoundError(f"Employee {name!r} does not exist.")
+        return row
+
+    def _rename(self, cur, name: str, new_name: str, last: str | None) -> tuple[int, str, tuple]:
+        """Returns the employee's id, the name as saved, and their other details before."""
+        new_name, last = _whole_name(new_name, last)
+        cur.execute("BEGIN IMMEDIATE")
+        employee_id, old_name, *details = self._saved_row(cur, name)
+        try:
+            cur.execute(
+                "UPDATE employees SET name=?, last_name=? WHERE employee_id=?",
+                (new_name, last, employee_id),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise DuplicateError(f"{new_name} already exists.") from exc
+        if _plain_file_name(new_name).casefold() != _plain_file_name(old_name).casefold():
+            cur.execute(
+                "UPDATE employees SET file_name=? WHERE employee_id=?",
+                (_new_file_name(cur, new_name), employee_id),
+            )
+        return employee_id, new_name, details
 
     @staticmethod
     def _add_shifts(cur, employee_id: int, days) -> None:
@@ -743,56 +707,29 @@ class SocksDatabase:
         department: str, dept_number: str, extension: str, last: str | None = None,
     ) -> None:
         """Save everything about an employee together, or nothing if any of it is refused."""
-        new_name, last = _whole_name(new_name, last)
-        if len(schedule) != 7:
-            raise ValidationError("An employee schedule must contain seven weekdays.")
-        normalized_schedule = [
-            normalize_weekday_segments(weekday, day) for weekday, day in enumerate(schedule)
-        ]
-        emplid = parse_emplid(emplid) if emplid is not None else None
-        details = (
-            parse_pay_rate(pay_rate), parse_department(department),
-            parse_dept_number(dept_number), parse_extension(extension), last,
-        )
         with self.connection() as con:
             cur = con.cursor()
-            employee = cur.execute(
-                "SELECT employee_id FROM employees WHERE name=? COLLATE NOCASE", (name.strip(),)
-            ).fetchone()
-            if not employee:
-                raise NotFoundError(f"Employee {name!r} does not exist.")
-            employee_id = employee[0]
-            try:
-                cur.execute("UPDATE employees SET name=? WHERE employee_id=?", (new_name, employee_id))
-            except sqlite3.IntegrityError as exc:
-                raise DuplicateError(f"{new_name} already exists.") from exc
+            employee_id, _, saved = self._rename(cur, name, new_name, last)
+            normalized_schedule, emplid, *details = _checked_details(
+                schedule, emplid, pay_rate, department, dept_number, extension, saved)
             try:
                 cur.execute("UPDATE employees SET emplid=? WHERE employee_id=?", (emplid, employee_id))
             except sqlite3.IntegrityError as exc:
                 raise DuplicateError(f"EMPLID {emplid} is already assigned to another employee.") from exc
             cur.execute(
-                "UPDATE employees SET pay_rate=?, department=?, dept_number=?, extension=?, "
-                "last_name=? WHERE employee_id=?",
+                "UPDATE employees SET pay_rate=?, department=?, dept_number=?, extension=? "
+                "WHERE employee_id=?",
                 (*details, employee_id),
             )
             cur.execute("DELETE FROM employee_schedule_segments WHERE employee_id=?", (employee_id,))
             self._add_shifts(cur, employee_id, enumerate(normalized_schedule))
 
     def set_employee_emplid(self, name: str, emplid: str) -> str:
-        name = name.strip()
         emplid = parse_emplid(emplid)
-        with self.connection() as con:
-            cur = con.cursor()
-            if not cur.execute(
-                "SELECT employee_id FROM employees WHERE name=? COLLATE NOCASE", (name,)
-            ).fetchone():
-                raise NotFoundError(f"Employee {name!r} does not exist.")
-            try:
-                cur.execute("UPDATE employees SET emplid=? WHERE name=? COLLATE NOCASE", (emplid, name))
-            except sqlite3.IntegrityError as exc:
-                raise DuplicateError(f"EMPLID {emplid} is already assigned to another employee.") from exc
-
-        return emplid
+        try:
+            return self._set_employee_detail(name, "emplid", emplid)
+        except sqlite3.IntegrityError as exc:
+            raise DuplicateError(f"EMPLID {emplid} is already assigned to another employee.") from exc
 
     def _set_employee_detail(self, name: str, column: str, value: str) -> str:
         with self.connection() as con:
@@ -816,18 +753,8 @@ class SocksDatabase:
         return self._set_employee_detail(name, "extension", parse_extension(extension))
 
     def rename_employee(self, name: str, new_name: str, last: str | None = None) -> str:
-        new_name, last = _whole_name(new_name, last)
         with self.connection() as con:
-            try:
-                result = con.execute(
-                    "UPDATE employees SET name=?, last_name=? WHERE name=? COLLATE NOCASE",
-                    (new_name, last, name.strip()),
-                )
-            except sqlite3.IntegrityError as exc:
-                raise DuplicateError(f"{new_name} already exists.") from exc
-            if result.rowcount == 0:
-                raise NotFoundError(f"Employee {name!r} does not exist.")
-        return new_name
+            return self._rename(con.cursor(), name, new_name, last)[1]
 
     def delete_employee(self, name: str) -> None:
         name = name.strip()
@@ -839,8 +766,9 @@ class SocksDatabase:
     @staticmethod
     def _new_period(number: str, start_date: str, due_date: str, pay_date: str) -> PayPeriod:
         start = parse_period_start(start_date)
+        end = d.datetime.strptime(start, DATE_FORMAT) + d.timedelta(days=13)
         return PayPeriod(
-            number, start, add_period_end(start), parse_date(due_date), parse_date(pay_date))
+            number, start, end.strftime(DATE_FORMAT), parse_date(due_date), parse_date(pay_date))
 
     @staticmethod
     def _add_period(con, period: PayPeriod) -> None:
@@ -857,6 +785,7 @@ class SocksDatabase:
     ) -> PayPeriod:
         period = self._new_period(parse_pay_period(pay_period), start_date, due_date, pay_date)
         with self.connection() as con:
+            con.execute("BEGIN IMMEDIATE")
             if clash := period_clash(period, self._pay_periods(con)):
                 raise DuplicateError(clash)
             self._add_period(con, period)
@@ -869,6 +798,7 @@ class SocksDatabase:
 
         saved_start = parse_date(saved_start)
         with self.connection() as con:
+            con.execute("BEGIN IMMEDIATE")
             others = {period.start_date: period for period in self._pay_periods(con)}
             saved = others.pop(saved_start, None)
             if saved is None:
@@ -920,19 +850,11 @@ class SocksDatabase:
         """
 
         with self.connection() as con:
+            con.execute("BEGIN IMMEDIATE")
             restored = self._missing(periods, self._pay_periods(con))
             for period in restored:
                 self._add_period(con, period)
         return restored
-
-    def count_pay_periods_in_year(self, year: str) -> int:
-        year = parse_year(year)
-
-        with self.connection() as con:
-            return con.execute(
-                "SELECT COUNT(*) FROM payroll_schedule WHERE start_date LIKE ? AND end_date LIKE ?",
-                (f"__/__/{year}", f"__/__/{year}"),
-            ).fetchone()[0]
 
     def delete_pay_periods_in_year(self, year: str) -> int:
         year = parse_year(year)
@@ -966,11 +888,7 @@ class SocksDatabase:
             return [
                 date for date in map(parse_date, dates)
                 if con.execute(
-                    """
-                    INSERT INTO days_off(invalid_dates)
-                    SELECT ? WHERE NOT EXISTS (SELECT 1 FROM days_off WHERE invalid_dates=?)
-                    """,
-                    (date, date),
+                    "INSERT OR IGNORE INTO days_off(invalid_dates) VALUES(?)", (date,)
                 ).rowcount
             ]
 
@@ -995,15 +913,6 @@ class SocksDatabase:
             result = con.execute("DELETE FROM days_off WHERE invalid_dates=?", (date,))
             if result.rowcount == 0:
                 raise NotFoundError(f"Invalid date {date} does not exist.")
-
-    def count_invalid_dates_in_year(self, year: str) -> int:
-        year = parse_year(year)
-
-        with self.connection() as con:
-            return con.execute(
-                "SELECT COUNT(*) FROM days_off WHERE invalid_dates LIKE ?",
-                (f"__/__/{year}",),
-            ).fetchone()[0]
 
     def delete_invalid_dates_in_year(self, year: str) -> int:
         year = parse_year(year)

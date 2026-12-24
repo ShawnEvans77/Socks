@@ -1,6 +1,5 @@
 /* Result. */
 .result {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 400px;
   align-items: center;
@@ -108,8 +107,6 @@
 .paper svg {
   display: block;
   width: 100%;
-  fill: #000;
-  stroke: none;
   font-family: Helvetica, Arial, sans-serif;
 }
 
@@ -141,6 +138,9 @@
   background: var(--c);
   opacity: 0;
   animation: burst 1.7s var(--out) both;
+  --x: calc((var(--n) - 12.5) * min(38px, 3.4vw));
+  --y: calc(220px + mod(var(--n) * 97px, 260px));
+  --r: calc(var(--n) * 83deg);
 }
 
 .confetti i:nth-child(4n + 1) {
@@ -157,10 +157,4 @@
 
 .confetti i:nth-child(4n) {
   --c: var(--wool-pine);
-}
-
-.confetti i {
-  --x: calc((var(--n) - 12.5) * min(38px, 3.4vw));
-  --y: calc(220px + mod(var(--n) * 97px, 260px));
-  --r: calc(var(--n) * 83deg);
 }

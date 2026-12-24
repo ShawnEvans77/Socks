@@ -24,8 +24,6 @@
 .wheel svg {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
 }
 
 /* The wheel. Each seat sits on the rim and turns with it, so its sock faces the way it goes. */
@@ -51,10 +49,6 @@
   animation:
     sway 2.8s calc(var(--seat) * -0.45s) ease-in-out infinite alternate,
     seat-in 640ms calc(650ms + var(--seat) * 90ms) var(--spring) both;
-}
-
-.seat .sock {
-  overflow: visible;
 }
 
 /* The seat for the first person. Pointing at "add employee" fills it with gold. */

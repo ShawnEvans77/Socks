@@ -37,23 +37,21 @@ function Cuff({ x, turn }: { x: number; turn: number }) {
 }
 
 export function LandingPage() {
-  const { data, error } = useData<Home>('/api/home')
+  const { data } = useData<Home>('/api/home')
   const [orbit, spin] = useOrbitSpeed()
   const navigate = useNavigate()
   const [leaving, setLeaving] = useState(false)
-  const gone = useRef(false)
   const timer = useRef(0)
   // Going somewhere else first calls off the trip to start.
   useEffect(() => () => clearTimeout(timer.current), [])
   const period = data?.period
-  const speed = (to: number) => () => gone.current || spin(to)
+  const speed = (to: number) => () => leaving || spin(to)
 
   // With nobody added yet, start flies through the rings into the welcome.
   function start(event: MouseEvent) {
     if (!data || data.employees.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     event.preventDefault()
-    if (gone.current) return
-    gone.current = true
+    if (leaving) return
     setLeaving(true)
     spin(16)
     timer.current = window.setTimeout(() => navigate('/start'), 640)
@@ -71,7 +69,7 @@ export function LandingPage() {
       <p className="landing-period">
         {period
           ? <><strong>pay period: {period.number}</strong><span>{period.range}</span></>
-          : data && !error && <span>no pay period today</span>}
+          : data && <span>no pay period today</span>}
       </p>
       <Link
         className="band" to="/start" aria-label="start" onClick={start}

@@ -37,17 +37,22 @@
   gap: 16px;
 }
 
-.card {
-  padding: 26px 28px;
+.card,
+.staff-card,
+.start-person,
+.dock,
+.ask .tiles,
+.pay-period {
   border: 2px solid var(--line);
   border-radius: var(--round-l);
   background: var(--card);
 }
 
+.card {
+  padding: 26px 28px;
+}
+
 .empty {
-  display: grid;
-  justify-items: start;
-  gap: 16px;
   padding: 36px;
 }
 
@@ -55,8 +60,8 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 96px;
-  height: 96px;
+  width: 84px;
+  height: 84px;
   border-radius: var(--round);
   background: var(--blush);
 }
@@ -142,10 +147,6 @@
   box-shadow: none;
 }
 
-.danger-quiet {
-  color: var(--error);
-}
-
 .link {
   display: inline-flex;
   align-items: center;
@@ -163,7 +164,7 @@
   text-decoration-color: currentColor;
 }
 
-.link.danger-text {
+.danger-quiet {
   color: var(--error);
 }
 
@@ -192,11 +193,11 @@
 
 .row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 2px 24px;
-  min-height: 64px;
-  padding-block: 6px;
+  min-height: 52px;
+  padding-block: 2px;
 }
 
 .row + .row {

@@ -1,27 +1,20 @@
 import { useState } from 'react'
 import { ApiError, fromIso, post, useData, type PayPeriods, type PeriodDates } from '../api'
 import { periodProblem } from '../period'
-import { Dialog, Field, focusFirstError, Icon, Loading, Trouble, useTalk } from '../ui'
+import { Dialog, Field, focusFirstError, Icon, Loading, Trouble, useRun, useTalk } from '../ui'
 
 type Editing = { number: string; isNew: boolean; values: PeriodDates }
 
 export function PayPeriodsPage() {
   const { data, error, reload } = useData<PayPeriods>('/api/pay-periods')
   const { say, confirm } = useTalk()
+  const send = useRun(reload)
+  const run = (action: string, body: object) => send(`/api/pay-periods/${action}`, body)
   const [editing, setEditing] = useState<Editing | null>(null)
   if (error) return <Trouble error={error} />
   if (!data) return <Loading />
 
   const { rows, years, missing, next } = data
-
-  async function run(action: string, body: object) {
-    try {
-      say((await post(`/api/pay-periods/${action}`, body)).message)
-    } catch (problem) {
-      say((problem as ApiError).message, true)
-    }
-    reload()
-  }
 
   async function deleteYear(year: string) {
     const yes = await confirm({
@@ -77,7 +70,7 @@ export function PayPeriodsPage() {
       </section>
 
       {(missing > 0 || years.length > 0) && (
-        <div className="tools">
+        <div className="actions tools">
           {missing > 0 && (
             <button type="button" className="btn" onClick={() => run('restore', {})}>
               Restore {missing} missing pay {missing === 1 ? 'period' : 'periods'}
@@ -177,7 +170,7 @@ function PeriodDialog({ editing, onClose, onSaved, onDelete }: PeriodDialogProps
           {date('pay', 'Payday')}
         </div>
         <div className="actions">
-          {!isNew && <button type="button" className="link danger-text" onClick={onDelete}>Delete</button>}
+          {!isNew && <button type="button" className="link danger-quiet" onClick={onDelete}>Delete</button>}
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn go">{isNew ? 'Add' : 'Save'}</button>
         </div>

@@ -186,6 +186,19 @@ class SameTimesheetTests(TerminalTestCase):
             printed = self.type_in(app_main.main, "nadia de la", "cruz", "n", "4", "n")
         self.assertIn("open in another program", printed)
 
+    def test_a_missing_template_is_explained(self):
+        with patch.object(app_main.places, "template_pdf", return_value=self.folder / "gone.pdf"):
+            printed = self.type_in(app_main.main, "nadia de la", "cruz", "n", "4", "n")
+        self.assertIn("The blank timesheet PDF is missing", printed)
+
+    def test_a_period_without_dates_says_nothing_about_them(self):
+        with self.db.connection() as con:
+            con.execute("UPDATE payroll_schedule SET due_date='', pay_date=''")
+        printed = self.type_in(app_main.main, "nadia de la", "cruz", "n", "4", "n")
+        self.assertIn("Saved", printed)
+        self.assertNotIn("due on", printed)
+        self.assertNotIn("paid on", printed)
+
     def test_on_its_own_there_is_nothing_before_the_first_question(self):
         printed = self.type_in(app_main.main, "b", "nadia de la", "cruz", "n", "4", "n")
         self.assertIn("Already at the first step.", printed)
@@ -228,7 +241,7 @@ class CrudMatchesWebTests(TerminalTestCase):
         for date in ("04/08/2026", "12/25/2026"):
             starter.create_invalid_date(date)
 
-        with patch.object(wrapper_module, "starter_database_path", return_value=starter.path):
+        with patch.object(wrapper_module.places, "starter_database", return_value=starter.path):
             self.assertIn("12/25/2026", self.crud("restore_invalid_dates", "n"))
             self.assertEqual(self.db.list_invalid_dates(), ["04/08/2026"])
             self.crud("restore_invalid_dates", "y")
@@ -245,6 +258,11 @@ class CrudMatchesWebTests(TerminalTestCase):
         self.assertEqual(
             {e.name: e.emplid for e in self.db.list_employees()},
             {"Nadia de la Cruz": "90000001", "Theo Marchetti": "90000003"})
+
+    def test_enter_takes_a_department_named_b(self):
+        self.db.set_employee_department("Nadia de la Cruz", "B")
+        self.crud("create_employee", "Priya", "Raman", "90000004", "", "", "", "", *"nnnnnnn", "save")
+        self.assertEqual(self.db.list_employees()[-1].department, "B")
 
     def test_employees_can_be_renamed_and_deleted(self):
         self.db.create_employee("Theo Marchetti", SCHEDULE, "90000002")
@@ -298,7 +316,3 @@ class CrudMatchesWebTests(TerminalTestCase):
         self.assertTrue(file.exists())
         self.crud("delete_timesheet", "1", "y")
         self.assertFalse(file.exists())
-
-
-if __name__ == "__main__":
-    unittest.main()

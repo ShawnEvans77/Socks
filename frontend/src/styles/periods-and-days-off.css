@@ -58,10 +58,6 @@
 }
 
 .tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
   margin-top: 20px;
 }
 
@@ -131,13 +127,6 @@
   background: var(--gold);
   color: var(--on-gold);
   animation: press 320ms var(--spring);
-}
-
-.off-list .row {
-  flex-wrap: nowrap;
-  justify-content: space-between;
-  min-height: 52px;
-  padding-block: 2px;
 }
 
 .off-list {

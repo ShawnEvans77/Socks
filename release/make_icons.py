@@ -42,10 +42,7 @@ def draw(svg: str) -> Image.Image:
 
 
 def save(image: Image.Image, path: Path) -> None:
-    image.resize((256, 256), Image.LANCZOS).save(
-        path, sizes=[(size, size) for size in SIZES],
-        append_images=[image.resize((size, size), Image.LANCZOS) for size in SIZES],
-    )
+    image.save(path, sizes=[(size, size) for size in SIZES])
 
 
 if __name__ == "__main__":

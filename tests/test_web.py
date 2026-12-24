@@ -12,7 +12,7 @@ from tests.support import SocksDatabase, ValidationError
 from pypdf import PdfReader
 
 from src.constants import filenames
-from src.utils.database import Employee
+from src.utils.database import Employee, parse_time
 from src.constants.schedule import weekday_index
 from src import calendar_view, services
 from web.app import DIST, create_app
@@ -42,19 +42,9 @@ def weekly(**days):
 
 
 class ServiceTests(unittest.TestCase):
-    def test_browser_times_convert_to_socks_format(self):
-        self.assertEqual(services.time_from_input("09:00"), "9AM")
-        self.assertEqual(services.time_from_input("14:15"), "2:15PM")
-        self.assertEqual(services.time_from_input("00:00"), "12AM")
-        self.assertEqual(services.time_from_input("12:30"), "12:30PM")
-        self.assertEqual(services.time_from_input("2:15 pm"), "2:15PM")
-        with self.assertRaises(ValidationError):
-            services.time_from_input("soon")
-
     def test_shown_times_round_trip_to_the_stored_format(self):
         for stored in ("9AM", "12PM", "2:15PM", "12AM", "11:59PM"):
-            shown = services.shift_fields([(stored, stored)])[0]
-            self.assertEqual(services.time_from_input(shown), stored)
+            self.assertEqual(parse_time(services.shift_fields([(stored, stored)])[0]), stored)
         self.assertEqual(services.shift_fields([("9AM", "5PM")]), ["9 AM", "5 PM", "", ""])
         self.assertEqual(services.shift_fields([]), ["", "", "", ""])
 
@@ -68,14 +58,13 @@ class ServiceTests(unittest.TestCase):
     def test_intervals_validate_pairs_and_order(self):
         self.assertEqual(services.parse_intervals("", "", "", ""), ())
         self.assertEqual(
-            services.parse_intervals("12:00", "14:00", "14:15", "15:15"),
+            services.parse_intervals("12 PM", "2 PM", "2:15 PM", "3:15 PM"),
             (("12PM", "2PM"), ("2:15PM", "3:15PM")),
         )
         for bad in (
-            ("09:00", "", "", ""),
-            ("", "", "09:00", "10:00"),
-            ("10:00", "09:00", "", ""),
-            ("09:00", "12:00", "11:00", "13:00"),
+            ("9 AM", "", "", ""),
+            ("10 AM", "9 AM", "", ""),
+            ("9 AM", "12 PM", "11 AM", "1 PM"),
         ):
             with self.assertRaises(ValidationError):
                 services.parse_intervals(*bad)
@@ -92,9 +81,9 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(services.shift_minutes([("soon", "9AM"), ("5PM", "9AM")]), 0)
 
     def test_lists_are_joined_the_way_people_say_them(self):
-        self.assertEqual(services.join_words([]), "")
-        self.assertEqual(services.join_words(["Mon"]), "Mon")
-        self.assertEqual(services.join_words(["Mon", "Tue", "Wed"]), "Mon, Tue and Wed")
+        self.assertEqual(services.join_days([]), "")
+        self.assertEqual(services.join_days(["Mon"]), "Mon")
+        self.assertEqual(services.join_days(["Mon", "Tue", "Wed"]), "Mon, Tue and Wed")
 
     def test_current_pay_period_includes_last_day(self):
         class Table:
@@ -106,23 +95,14 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(services.current_pay_period(Table, dt.date(2026, 11, 1)), "2026-11-01")
         self.assertIsNone(services.current_pay_period(Table, dt.date(2026, 11, 15)))
 
-    def test_file_names_match_the_command_line_app(self):
-        start = dt.date(2026, 11, 1)
-        for name, file in (
-            ("Shawn Evans", "Shawn_Evans_Timesheet_19_2026.pdf"),
-            ("shawn o'neil", "Shawn_Oneil_Timesheet_19_2026.pdf"),
-            ("../Mary  Ann McDonald", "Mary_Ann_McDonald_Timesheet_19_2026.pdf"),
+    def test_timesheets_are_named_after_the_person_and_the_year(self):
+        for start, name in (
+            (dt.date(2026, 11, 1), "Shawn_Evans_Timesheet_19_2026.pdf"),
+            # The same number can start twice in 2034, so the second has its date.
+            (dt.date(2034, 1, 1), "Shawn_Evans_Timesheet_19_2034.pdf"),
+            (dt.date(2034, 12, 31), "Shawn_Evans_Timesheet_19_2034-12-31.pdf"),
         ):
-            (shown,) = services.file_names([Employee(name, None, ())]).values()
-            self.assertEqual(services.timesheet_file_name(shown, 19, start), file)
-        self.assertEqual(services.old_timesheet_file_name("shawn o'neil", 2), "Oneil_Timesheet_2.pdf")
-        self.assertEqual(services.split_name("Mary Ann Smith"), ("Mary Ann", "Smith"))
-
-
-    def test_names_that_differ_only_in_punctuation_get_a_number(self):
-        people = ["Mary O'Brien", "mary OBRIEN", "Mary OBrien 2", "Mary O.Brien", "Ada Test"]
-        self.assertEqual(list(services.file_names(Employee(name, None, ()) for name in people).values()), [
-            "Mary_OBrien", "Mary_OBRIEN_2", "Mary_OBrien_2_2", "Mary_OBrien_3", "Ada_Test"])
+            self.assertEqual(services.timesheet_file_name("Shawn_Evans", 19, start), name)
 
 
 class WebAppTests(unittest.TestCase):
@@ -279,15 +259,11 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual((chosen["period"]["number"], chosen["current"]), (2, start.isoformat()))
         self.assertIsNone(chosen["stillDue"])
 
-    def test_saved_timesheets_name_their_owner_only_when_it_is_certain(self):
-        # Period 1 is months away from some test dates, so use one around today.
-        self.db.create_pay_period("2", *dates(this_sunday(), 15, 25))
-        made = self.make(period=this_sunday().isoformat())["file"]
-        (self.output / "Evans_Timesheet_2.pdf").write_bytes(b"%PDF")  # from version 1.1
-        owners = lambda: {s["file"]: s["owner"] for s in self.get("/api/timesheets")["timesheets"]}
-        self.assertEqual(owners(), {made: "Shawn Evans", "Evans_Timesheet_2.pdf": "Shawn Evans"})
-        self.db.create_employee("Dana Evans", weekly(), "90000009")
-        self.assertEqual(owners(), {made: "Shawn Evans", "Evans_Timesheet_2.pdf": ""})
+    def test_other_pdfs_have_no_owner(self):
+        made = self.make()["file"]
+        (self.output / "Evans_Timesheet_1.pdf").write_bytes(b"%PDF")
+        owners = {s["file"]: s["owner"] for s in self.get("/api/timesheets")["timesheets"]}
+        self.assertEqual(owners, {made: "Shawn Evans", "Evans_Timesheet_1.pdf": ""})
 
     def test_people_who_share_a_last_name_keep_their_own_timesheets(self):
         self.db.create_employee("Dana Evans", weekly(mon=[("9AM", "11AM")]), "90000009")
@@ -333,6 +309,34 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("92", self.pdf_text(second))
         owners = {s["file"]: s["owner"] for s in self.get("/api/timesheets")["timesheets"]}
         self.assertEqual(owners, {"Mary_OBrien_Timesheet_1_2026.pdf": "Mary O'Brien", second: "Mary OBrien"})
+        # Even once the other one is gone, or their own name changes back and forth.
+        self.post("/api/employees/delete", {"name": "Mary O'Brien"})
+        self.assertEqual(self.make(employee="Mary OBrien")["file"], second)
+        self.db.rename_employee("Mary OBrien", "Mary O'brien")
+        self.assertEqual(self.make(employee="Mary O'brien")["file"], second)
+        self.assertIn("91", self.pdf_text("Mary_OBrien_Timesheet_1_2026.pdf"))
+        self.db.rename_employee("Mary O'brien", "Mary Smith")
+        self.assertEqual(self.make(employee="Mary Smith")["file"], "Mary_Smith_Timesheet_1_2026.pdf")
+
+    def test_details_saved_before_there_were_limits_can_stay(self):
+        with sqlite3.connect(self.db.path) as con:
+            con.execute("UPDATE employees SET department=?, name=?, last_name='Evans'", ("D" * 50, "S" * 35 + " Evans"))
+        con.close()
+        person = self.get("/api/employees")["employees"][0]
+        body = {**person, "last": "Smith", "payRate": "21"}
+        self.post("/api/employees/edit", body)
+        saved = self.db.list_employees()[0]
+        self.assertEqual((saved.department, saved.last, saved.pay_rate), ("D" * 50, "Smith", "21.00"))
+        body = {**body, "name": saved.name, "department": "E" * 41}
+        self.assertIn("department", self.post("/api/employees/edit", body, 422)["errors"])
+
+    def test_a_name_with_a_character_nobody_can_see_is_refused(self):
+        body = {**self.get("/api/employees")["employees"][0], "first": "Sha\u0007wn"}
+        self.assertIn("first", self.post("/api/employees/edit", body, 422)["errors"])
+
+    def test_a_period_that_ends_in_2100_is_listed(self):
+        self.db.create_pay_period("9", "12/27/2099", "12/28/2099", "12/31/2099")
+        self.assertEqual(self.get("/api/pay-periods")["years"], ["2026"])
 
     # ── Timesheet ────────────────────────────────────────────────────────────
 
@@ -825,7 +829,7 @@ class NextPayPeriodTests(unittest.TestCase):
         ]
 
     def test_next_pay_period_is_prefilled_from_the_latest_one(self):
-        values = calendar_view.next_period_defaults(self.periods(), 1, 26)
+        values = calendar_view.next_period_defaults(self.periods())
         self.assertEqual(values, {
             "number": "26", "start": "2027-02-07", "due": "2027-02-22", "pay": "2027-03-18",
         })
@@ -833,10 +837,6 @@ class NextPayPeriodTests(unittest.TestCase):
     def test_next_pay_period_wraps_to_the_first_number_after_the_last(self):
         from src.utils.database import PayPeriod
         latest = [PayPeriod("26", "12/27/2026", "01/09/2027", "01/11/2027", "02/04/2027")]
-        values = calendar_view.next_period_defaults(latest, 1, 26)
+        values = calendar_view.next_period_defaults(latest)
         self.assertEqual((values["number"], values["start"]), ("1", "2027-01-10"))
-        self.assertEqual(calendar_view.next_period_defaults([], 1, 26)["number"], "1")
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self.assertEqual(calendar_view.next_period_defaults([])["number"], "1")

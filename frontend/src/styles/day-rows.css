@@ -77,7 +77,6 @@ form > .alert,
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 24px;
-  min-height: 54px;
 }
 
 .shift {
@@ -95,7 +94,6 @@ form > .alert,
 .box.time {
   align-items: baseline;
   width: 164px;
-  min-height: 54px;
 }
 
 .box.time .prefix {
@@ -112,9 +110,6 @@ form > .alert,
 .time-notes {
   display: grid;
   gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .time-notes li {
@@ -133,7 +128,6 @@ form > .alert,
   background: var(--error);
   color: var(--card);
   font: 800 0.8125rem/1 var(--display);
-  font-style: normal;
 }
 
 .add-shift {
@@ -176,9 +170,6 @@ form > .alert,
   gap: 14px;
   margin-top: 24px;
   padding: 12px 14px 16px;
-  border: 2px solid var(--line);
-  border-radius: var(--round-l);
-  background: var(--card);
   /* Under its edge, a strip of page hides what scrolls past below. */
   box-shadow: var(--stand), 0 40px 0 var(--page);
 }

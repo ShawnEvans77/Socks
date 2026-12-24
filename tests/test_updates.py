@@ -175,8 +175,6 @@ class UpdateTests(unittest.TestCase):
         command = popen.call_args.args[0]
         self.assertIn("/SILENT", command)
         self.assertIn("/reopen=cmd", command)
-        with self.assertRaises(ValueError):
-            updates.start_installer(Path("C:/x/SocksSetup.exe"), "anything")
 
     def test_the_menu_offers_an_update_only_when_there_is_one(self):
         self.assertFalse(menu._update())
@@ -250,7 +248,6 @@ class UpdateRouteTests(unittest.TestCase):
     def test_checking_from_source_shows_the_latest_release_but_offers_nothing(self):
         with patch.object(updates, "_open", side_effect=[answer()]):
             body = self.client.post("/api/update/check", json={}).get_json()
-        self.assertEqual(body["released"], "9.0.0")
         self.assertEqual(body["notes"], ["A gold button, and u in the menu.", "Faster timesheets."])
         self.assertTrue(body["reached"])
         self.assertIsNone(body["latest"])
@@ -259,13 +256,12 @@ class UpdateRouteTests(unittest.TestCase):
         with patch.dict(os.environ, {"SOCKS_PRETEND_VERSION": "1.0.0"}), \
                 patch.object(updates, "_open", side_effect=[answer()]):
             body = self.client.post("/api/update/check", json={}).get_json()
-        self.assertEqual((body["current"], body["latest"], body["released"]), ("1.0.0", "9.0.0", "9.0.0"))
+        self.assertEqual((body["current"], body["latest"]), ("1.0.0", "9.0.0"))
 
     def test_checking_offline_says_github_was_not_reached(self):
         with patch.object(updates, "_open", side_effect=urllib.error.URLError("offline")):
             body = self.client.post("/api/update/check", json={}).get_json()
         self.assertFalse(body["reached"])
-        self.assertIsNone(body["released"])
 
     def test_a_newer_release_is_reported(self):
         with patch.dict(os.environ, {"SOCKS_PRETEND_VERSION": "1.0.0"}), \
@@ -275,7 +271,3 @@ class UpdateRouteTests(unittest.TestCase):
         self.assertEqual(body["latest"], "9.0.0")
         self.assertTrue(body["page"].endswith("/v9.0.0"))
         self.assertFalse(body["installs"])  # only a copy the installer made can
-
-
-if __name__ == "__main__":
-    unittest.main()

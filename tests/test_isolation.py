@@ -38,7 +38,3 @@ class IsolationTests(unittest.TestCase):
         for path in (places.database(), places.timesheets()):
             self.assertTrue(path.is_relative_to(Path(tempfile.gettempdir()).resolve()), path)
             self.assertFalse(path.is_relative_to(ROOT), path)
-
-
-if __name__ == "__main__":
-    unittest.main()

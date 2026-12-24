@@ -162,7 +162,3 @@ class ApiTypesTests(unittest.TestCase):
         limits = {name: int(most) for name, most in re.findall(r"^const (MAX_\w+) = (\d+)", text, re.M)}
         self.assertEqual(
             limits, {name: most for name, most in vars(payroll).items() if name.startswith("MAX_")})
-
-
-if __name__ == "__main__":
-    unittest.main()

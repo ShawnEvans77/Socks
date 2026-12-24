@@ -40,9 +40,6 @@
   width: fit-content;
   max-width: calc(100% - 200px);
   padding: 20px 24px 22px 30px;
-  border: 2px solid var(--line);
-  border-radius: var(--round-l);
-  background: var(--card);
   box-shadow: var(--stand);
 }
 
@@ -106,7 +103,6 @@
 .hanging i {
   position: absolute;
   z-index: 1;
-  top: var(--drop);
   left: calc(45% - 5px);
   width: 12px;
   height: 30px;
@@ -133,7 +129,6 @@
   height: clamp(220px, 32dvh, 290px);
   padding: 60px 0 0;
   overflow: hidden;
-  border: 0;
   border-radius: 40px;
   background: linear-gradient(var(--a) 0 14px, var(--b) 14px 28px, var(--a) 28px 42px, var(--b) 42px 56px, var(--a) 56px 70px, transparent 70px) var(--yarn);
   box-shadow: 0 8px 0 var(--under);

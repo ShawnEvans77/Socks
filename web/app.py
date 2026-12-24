@@ -7,7 +7,6 @@ app from web/dist (its source is in frontend/).
 from __future__ import annotations
 
 import datetime as dt
-import time
 from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -16,7 +15,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 from src import calendar_view, services
-from src.constants.payroll import DEFAULT_PAY_RATE, FIRST_PAY_PERIOD, LAST_PAY_PERIOD
+from src.constants.payroll import DEFAULT_PAY_RATE
 from src.constants.schedule import WEEKDAYS
 from src.objects.pay_table import PayTable
 from src.objects.schedule_table import ScheduleTable
@@ -30,7 +29,6 @@ from src.utils.database import (
     create_from_starter,
     parse_department,
     parse_dept_number,
-    parse_emplid,
     parse_extension,
     parse_name,
     parse_pay_period,
@@ -197,46 +195,22 @@ def create_app(
 
     # ── Home ─────────────────────────────────────────────────────────────────
 
-    def saved_timesheets() -> list[dict]:
-        return [
-            {"file": path.name, "version": int(saved)}
-            for path, saved in services.saved_timesheets(app.config["OUTPUT_DIR"])
-        ]
-
-    def _describe_saved(sheets: list[dict], employees, pay_table: PayTable, today: dt.date):
-        """Work out whose timesheet each saved PDF is, and for which period.
-
-        Names from version 1.1 and earlier hold only a last name and a period number,
-        and numbers come round again every year, so for those a match also needs a save
-        date near the period and exactly one employee with that file name.
-        """
-        owners: dict[str, list[tuple[str, str]]] = {}
-        old_names = set()
-        ranges = pay_table.get_pay_dict()
-        file_names = services.file_names(employees)
-        for period, (start, _end) in ranges.items():
-            number = pay_table.number(period)
-            for employee in employees:
-                name = services.timesheet_file_name(file_names[employee.name], number, start)
-                old_name = services.old_timesheet_file_name(employee.name, number).casefold()
-                old_names.add(old_name)
-                for each in (name.casefold(), old_name):
-                    owners.setdefault(each, []).append((employee.name, period))
-        for sheet in sheets:
-            sheet["owner"], sheet["range"], sheet["number"], sheet["start"] = "", "", None, None
-            saved, file = dt.datetime.fromtimestamp(sheet["version"]), sheet["file"].casefold()
-            matches = [
-                (name, period) for name, period in owners.get(file, [])
-                if file not in old_names or abs((saved - ranges[period][0]).days) <= 180
-            ]
-            if not matches:
-                continue
-            period = matches[0][1]
-            start, end = (day.date() for day in ranges[period])
-            sheet["range"] = calendar_view.date_range(start, end, today.year)
-            sheet["number"], sheet["start"] = pay_table.number(period), period
-            if len(matches) == 1:
-                sheet["owner"] = matches[0][0]
+    def _saved_timesheets(employees, pay_table: PayTable) -> list[dict]:
+        """Every saved PDF, and whose it is and for which period when its name says so."""
+        this_year = dt.date.today().year
+        known = {
+            services.timesheet_file_name(employee.file_name, pay_table.number(period), start).casefold():
+                (employee.name, period, calendar_view.date_range(start.date(), end.date(), this_year))
+            for period, (start, end) in pay_table.get_pay_dict().items()
+            for employee in employees
+        }
+        sheets = []
+        for path, _ in services.saved_timesheets(app.config["OUTPUT_DIR"]):
+            owner, start, dates = known.get(path.name.casefold(), ("", None, ""))
+            sheets.append({
+                "file": path.name, "owner": owner, "range": dates, "start": start,
+                "number": pay_table.number(start) if start else None,
+            })
         return sheets
 
     @app.get("/api/home")
@@ -274,7 +248,6 @@ def create_app(
             latest=release.version if release else None,
             page=release.page if release else None,
             installs=places.INSTALLED,
-            released=released.version if released else None,
             notes=list(released.notes) if released else [],
             reached=reached,
         )
@@ -308,9 +281,7 @@ def create_app(
     @app.get("/api/timesheets")
     def timesheets():
         db = get_db()
-        pay_table = load_pay_table(db)
-        sheets = _describe_saved(
-            saved_timesheets(), db.list_employees(), pay_table, dt.date.today())
+        sheets = _saved_timesheets(db.list_employees(), load_pay_table(db))
         # The newest pay period first, and files that can't be placed last.
         sheets.sort(key=lambda sheet: sheet["start"] or "", reverse=True)
         return jsonify(timesheets=sheets)
@@ -393,7 +364,7 @@ def create_app(
         new_emplid = not employee.emplid
         if new_emplid:
             try:
-                employee = replace(employee, emplid=_new_emplid(data, everyone))
+                employee = replace(employee, emplid=services.unused_emplid(_text(data, "emplid"), everyone))
             except ValidationError as exc:
                 emplid_error = str(exc)
 
@@ -402,10 +373,10 @@ def create_app(
             return jsonify(emplidError=emplid_error, dayErrors=day_errors), 422
 
         file_name = services.timesheet_file_name(
-            services.file_names(everyone)[employee.name],
+            employee.file_name,
             pay_table.number(period), pay_table.get_pay_dict()[period][0])
         try:
-            pdf, marks = services.generate_timesheet(
+            pdf, marks, weeks, total = services.generate_timesheet(
                 app.config["TEMPLATE_PDF"], employee, period, pay_table,
                 ScheduleTable(db, ensure_schema=False), changes, file_name,
             )
@@ -425,15 +396,13 @@ def create_app(
         if new_emplid:
             db.set_employee_emplid(employee.name, employee.emplid)
 
-        summary = services.summarize(days, changes)
         return jsonify(
             employee=employee.name,
             period=_period_view(pay_table, period, dt.date.today()),
-            total=summary.total,
-            weeks=summary.week_totals,
+            total=total,
+            weeks=weeks,
             payday=_day_date(pay_table.pay_date_string(period)),
             file=file_name,
-            version=int(time.time()),
             marks=marks,
         )
 
@@ -441,7 +410,7 @@ def create_app(
     def timesheet_file(file_name: str):
         return _send(
             app.config["OUTPUT_DIR"], file_name,
-            as_attachment=request.args.get("download") == "1", max_age=0,
+            as_attachment=request.args.get("download") == "1",
         )
 
     @app.post("/api/timesheets/delete")
@@ -449,7 +418,7 @@ def create_app(
         file_name = _body().get("file")
         # Only delete a PDF that is listed directly in the output folder, so a
         # crafted name can never reach anything outside it.
-        if file_name not in [sheet["file"] for sheet in saved_timesheets()]:
+        if file_name not in [path.name for path, _ in services.saved_timesheets(app.config["OUTPUT_DIR"])]:
             abort(404, "That timesheet doesn't exist anymore.")
         try:
             (app.config["OUTPUT_DIR"] / file_name).unlink()
@@ -474,20 +443,20 @@ def create_app(
             },
         )
 
-    def _new_emplid(data: dict, others) -> str:
-        """The EMPLID that was typed, if it is one and nobody has it yet."""
-        emplid = parse_emplid(_text(data, "emplid"))
-        if any(other.emplid == emplid for other in others):
-            raise ValidationError(f"EMPLID {emplid} is already assigned to another employee.")
-        return emplid
-
     def _read_employee(data: dict, everyone, employee=None):
         """Check every field at once. Returns (values, errors, day_errors)."""
         values, errors, day_errors = {"schedule": []}, {}, {}
 
+        # What was saved before there were limits can stay.
+        kept = _employee_json(employee) if employee else {}
+
         def check(key, parse):
+            text = _text(data, key)
+            if text and text == kept.get(key):
+                values[key] = text
+                return
             try:
-                values[key] = parse(_text(data, key))
+                values[key] = parse(text)
             except ValidationError as exc:
                 errors[key] = str(exc)
 
@@ -496,7 +465,7 @@ def create_app(
         if employee is not None and not employee.emplid and not _text(data, "emplid"):
             values["emplid"] = None  # saved without one, and can stay that way
         else:
-            check("emplid", lambda _: _new_emplid(data, others))
+            check("emplid", lambda text: services.unused_emplid(text, others))
         check("payRate", parse_pay_rate)
         check("department", parse_department)
         check("deptNumber", parse_dept_number)
@@ -519,9 +488,10 @@ def create_app(
         """The whole name, and which part of it is the last name."""
         first, last = _text(data, "first"), _text(data, "last")
         name = f"{first} {last}".strip()
-        if employee is not None and (first, last) == (employee.first, employee.last):
-            return name, last  # unchanged, even if it was saved as a single word
-        for which, text in (("first", first), ("last", last)):
+        kept = (employee.first, employee.last) if employee else (None, None)
+        for which, text, before in zip(("first", "last"), (first, last), kept):
+            if text == before:
+                continue  # even an older, longer one, or a name saved as a single word
             try:
                 parse_name(text, which)
             except ValidationError as exc:
@@ -581,25 +551,21 @@ def create_app(
 
     # ── Pay periods ──────────────────────────────────────────────────────────
 
-    def from_backup(read) -> list:
-        return read_starter(app.config["STARTER_DB_PATH"], read)
-
     def backup_pay_periods() -> list:
-        return from_backup(SocksDatabase.list_pay_periods)
+        return read_starter(app.config["STARTER_DB_PATH"], SocksDatabase.list_pay_periods)
 
     def backup_days_off() -> list:
-        return from_backup(SocksDatabase.list_invalid_dates)
+        return read_starter(app.config["STARTER_DB_PATH"], SocksDatabase.list_invalid_dates)
 
     @app.get("/api/pay-periods")
     def pay_periods():
         db = get_db()
         periods = db.list_pay_periods()
-        years = sorted({p.start_date[-4:] for p in periods} | {p.end_date[-4:] for p in periods})
         return jsonify(
             rows=calendar_view.period_rows(periods, services.current_pay_period(load_pay_table(db))),
-            years=[year for year in years if db.count_pay_periods_in_year(year) > 0],
+            years=sorted({p.start_date[-4:] for p in periods if p.start_date[-4:] == p.end_date[-4:]}),
             missing=len(db.missing_pay_periods(backup_pay_periods())),
-            next=calendar_view.next_period_defaults(periods, FIRST_PAY_PERIOD, LAST_PAY_PERIOD),
+            next=calendar_view.next_period_defaults(periods),
         )
 
     def _pay_period_error(error: Exception):

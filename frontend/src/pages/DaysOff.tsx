@@ -1,15 +1,19 @@
-import { useState } from 'react'
-import { ApiError, fromIso, post, toIso, useData, type DaysOff } from '../api'
-import { CloseButton, Icon, Loading, Trouble, useTalk } from '../ui'
+import { useEffect, useState } from 'react'
+import { fromIso, toIso, useData, WEEKDAYS, type DaysOff } from '../api'
+import { CloseButton, Icon, Loading, Trouble, useRun, useTalk } from '../ui'
 
 const say = (date: Date, options: Intl.DateTimeFormatOptions) => date.toLocaleDateString('en-US', options)
 
 export function DaysOffPage() {
   const { data, error, reload } = useData<DaysOff>('/api/days-off')
   const talk = useTalk()
-  const [today] = useState(() => toIso(new Date()))
+  const send = useRun(reload)
+  const run = (action: string, body: object) => send(`/api/days-off/${action}`, body)
+  const today = toIso(new Date())
   const [month, setMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
-  const [busy, setBusy] = useState('')
+  const [busy, setBusy] = useState(false)
+  // A day can be clicked again once the new list is here.
+  useEffect(() => setBusy(false), [data])
   if (error) return <Trouble error={error} />
   if (!data) return <Loading />
 
@@ -22,20 +26,10 @@ export function DaysOffPage() {
   const years = [...new Set(dates.map((date) => date.slice(0, 4)))]
   const move = (step: number) => setMonth(new Date(year, month.getMonth() + step, 1))
 
-  async function run(action: string, body: object) {
-    try {
-      talk.say((await post(`/api/days-off/${action}`, body)).message)
-    } catch (problem) {
-      talk.say((problem as ApiError).message, true)
-    }
-    reload()
-  }
-
-  async function toggle(iso: string) {
+  function toggle(iso: string) {
     if (busy) return
-    setBusy(iso)
-    await run(off.has(iso) ? 'delete' : 'add', { date: iso })
-    setBusy('')
+    setBusy(true)
+    run(off.has(iso) ? 'delete' : 'add', { date: iso })
   }
 
   // A day may have been removed on purpose, so say which ones come back.
@@ -65,7 +59,7 @@ export function DaysOffPage() {
             <button type="button" className="round" aria-label="Month after" onClick={() => move(1)}><Icon name="right" /></button>
           </header>
           <div className="calendar">
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => <span key={day} className="calendar-head" aria-hidden="true">{day}</span>)}
+            {WEEKDAYS.map((day) => <span key={day} className="calendar-head" aria-hidden="true">{day.slice(0, 3)}</span>)}
             {days.map((date, n) => {
               const iso = toIso(date)
               return (
@@ -102,7 +96,7 @@ export function DaysOffPage() {
       </div>
 
       {(missing.length > 0 || years.length > 0) && (
-        <div className="tools">
+        <div className="actions tools">
           {missing.length > 0 && <button type="button" className="btn" onClick={restore}>
             Restore {missing.length} missing {missing.length === 1 ? 'day' : 'days'} off
           </button>}

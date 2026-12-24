@@ -1,33 +1,26 @@
 import { Link } from 'react-router'
-import { downloadUrl, pdfUrl, post, useData, type ApiError, type Saved, type Timesheets } from '../api'
+import { downloadUrl, pdfUrl, useData, type Saved, type Timesheets } from '../api'
 import { Sock } from '../Sock'
-import { Icon, Loading, Trouble, useTalk } from '../ui'
+import { Icon, Loading, Trouble, useRun, useTalk } from '../ui'
 
 /** The timesheets of each pay period together, and any other PDFs last. */
 function byPeriod(sheets: Saved[]) {
   const groups = new Map<string | null, Saved[]>()
   for (const sheet of sheets) groups.set(sheet.start, [...groups.get(sheet.start) ?? [], sheet])
-  const others = groups.get(null)
-  groups.delete(null)
-  return [...groups.values(), ...(others ? [others] : [])]
-    .map((group) => group.sort((a, b) => (a.owner || a.file).localeCompare(b.owner || b.file)))
+  return [...groups.values()].map((group) => group.sort((a, b) => (a.owner || a.file).localeCompare(b.owner || b.file)))
 }
 
 export function TimesheetsPage() {
   const { data, error, reload } = useData<Timesheets>('/api/timesheets')
-  const { say, confirm } = useTalk()
+  const { confirm } = useTalk()
+  const run = useRun(reload)
   if (error) return <Trouble error={error} />
   if (!data) return <Loading />
 
   async function remove({ file, owner, range }: Saved) {
     const title = owner ? `Delete ${owner}'s timesheet for ${range}?` : `Delete ${file}?`
     if (!await confirm({ title, note: "This can't be undone." })) return
-    try {
-      say((await post('/api/timesheets/delete', { file })).message)
-    } catch (problem) {
-      say((problem as ApiError).message, true)
-    }
-    reload()
+    run('/api/timesheets/delete', { file })
   }
 
   return (
@@ -54,7 +47,7 @@ export function TimesheetsPage() {
                     {sheet.owner ? <Sock name={name} size={48} /> : <i />}
                     <strong>{name}</strong>
                     <span className="sheet-actions">
-                      <a className="link" href={pdfUrl(sheet.file, sheet.version)} target="_blank" rel="noopener" aria-label={`Open ${spoken}`}>Open</a>
+                      <a className="link" href={pdfUrl(sheet.file)} target="_blank" rel="noopener" aria-label={`Open ${spoken}`}>Open</a>
                       <a className="link" href={downloadUrl(sheet.file)} download aria-label={`Download ${spoken}`}>Download</a>
                       <button type="button" className="link" aria-label={`Delete ${spoken}`} onClick={() => remove(sheet)}>Delete</button>
                     </span>

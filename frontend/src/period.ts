@@ -17,9 +17,12 @@ export function periodProblem(typed: string): string {
   return ''
 }
 
+/** What is typed for a number, plain: "7" for "07" or "#7". */
+export const plainNumber = (text: string) => text.trim().replace(/^#?(0+(?=\d))?/, '')
+
 /** Periods that fit what is typed so far: a number, a date in it ("12/3"), or a month. */
 export function matching(text: string, choices: PeriodChoice[]) {
-  const typed = text.trim().replace(/^#/, '').toLowerCase()
+  const typed = plainNumber(text).toLowerCase()
   const date = /^(\d{1,2})\/(\d{0,2})$/.exec(typed)
   if (!date) {
     return choices.filter(({ number, range }) => String(number).startsWith(typed) || (/[a-z]/.test(typed) && range.toLowerCase().includes(typed)))

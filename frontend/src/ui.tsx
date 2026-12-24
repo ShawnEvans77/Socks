@@ -1,8 +1,8 @@
 import {
-  createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode,
+  createContext, useContext, useEffect, useId, useRef, useState, type ReactNode,
 } from 'react'
 import { Link } from 'react-router'
-import type { ApiError } from './api'
+import { post, type ApiError } from './api'
 import { HangingSock } from './Sock'
 
 // ── Icons ──
@@ -85,7 +85,7 @@ interface FieldProps {
   error?: string
   prefix?: string
   hint?: string
-  type?: 'text' | 'date' | 'number'
+  type?: 'text' | 'date'
   numeric?: boolean
   autoFocus?: boolean
 }
@@ -154,7 +154,7 @@ export function useHere() {
 
 interface Question {
   title: string
-  note?: string
+  note: string
   action?: string
   /** Nothing is lost by saying yes, so the button is not red. */
   safe?: boolean
@@ -168,6 +168,19 @@ interface Talk {
 const TalkContext = createContext<Talk | null>(null)
 export const useTalk = () => useContext(TalkContext)!
 
+/** Sends a change, says how it went, then loads the page's data again. */
+export function useRun(reload: () => void) {
+  const { say } = useTalk()
+  return async (url: string, body: object) => {
+    try {
+      say((await post(url, body)).message)
+    } catch (problem) {
+      say((problem as ApiError).message, true)
+    }
+    reload()
+  }
+}
+
 export function TalkProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<{ text: string; isError: boolean; id: number } | null>(null)
   const [asking, setAsking] = useState<(Question & { answer: (yes: boolean) => void }) | null>(null)
@@ -179,15 +192,13 @@ export function TalkProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer)
   }, [toast])
 
-  const say = useCallback((text: string, isError = false) => setToast({ text, isError, id: Date.now() }), [])
-  const confirm = useCallback(
-    (question: Question) => new Promise<boolean>((resolve) => setAsking({
+  const [talk] = useState<Talk>({
+    say: (text, isError = false) => setToast({ text, isError, id: Date.now() }),
+    confirm: (question) => new Promise((resolve) => setAsking({
       ...question,
       answer: (yes) => { setAsking(null); resolve(yes) },
     })),
-    [],
-  )
-  const [talk] = useState<Talk>({ say, confirm })
+  })
 
   return (
     <TalkContext value={talk}>
@@ -203,7 +214,7 @@ export function TalkProvider({ children }: { children: ReactNode }) {
       </div>
       {asking && (
         <Dialog title={asking.title} onClose={() => asking.answer(false)}>
-          {asking.note && <p>{asking.note}</p>}
+          <p>{asking.note}</p>
           <div className="actions">
             <button className="btn" type="button" autoFocus onClick={() => asking.answer(false)}>Cancel</button>
             <button className={`btn ${asking.safe ? 'go' : 'danger'}`} type="button" onClick={() => asking.answer(true)}>{asking.action ?? 'Delete'}</button>

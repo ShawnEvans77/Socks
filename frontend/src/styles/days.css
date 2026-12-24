@@ -8,9 +8,6 @@
 .ask .tiles {
   margin-top: 26px;
   padding: 20px;
-  border: 2px solid var(--line);
-  border-radius: var(--round-l);
-  background: var(--card);
 }
 
 .tile {

@@ -28,7 +28,6 @@ export interface Period {
 
 export interface Saved {
   file: string
-  version: number
   /** Empty when more than one person could have this file name. */
   owner: string
   /** Empty, and number and start null, when the pay period isn't certain. */
@@ -81,7 +80,6 @@ export interface Made {
   weeks: number[]
   payday: string
   file: string
-  version: number
   marks: Mark[]
 }
 
@@ -116,7 +114,6 @@ export interface DaysOff {
   missing: string[]
 }
 
-/** latest is set only when a newer Socks is out (and GitHub could be reached). */
 export interface Update {
   current: string
   /** Set only when this copy can update to a newer Socks. */
@@ -125,7 +122,6 @@ export interface Update {
   /** Whether it can put the update in by itself. An unzipped copy can't. */
   installs: boolean
   /** The latest release GitHub named, newer or not, and what's new in it. */
-  released: string | null
   notes: string[]
   /** Whether GitHub answered. */
   reached: boolean
@@ -191,7 +187,7 @@ export function useData<T>(url: string) {
   return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, reload }
 }
 
-export const pdfUrl = (file: string, version: number) => `/timesheets/${encodeURIComponent(file)}?v=${version}`
+export const pdfUrl = (file: string) => `/timesheets/${encodeURIComponent(file)}`
 export const downloadUrl = (file: string) => `/timesheets/${encodeURIComponent(file)}?download=1`
 
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']

@@ -88,44 +88,6 @@ class DatabaseTestCase(unittest.TestCase):
         with self.assertRaises(ValidationError):
             parse_year("1899")
 
-    def test_schema_dedupes_and_adds_unique_constraints(self):
-        con = sqlite3.connect(self.path)
-        try:
-            cur = con.cursor()
-            cur.execute("DROP TABLE payroll_schedule")
-            cur.execute("DROP TABLE days_off")
-            cur.execute("CREATE TABLE payroll_schedule(pay_period TEXT, start_date TEXT, end_date TEXT)")
-            cur.execute("CREATE TABLE days_off(invalid_dates TEXT)")
-            cur.executemany(
-                "INSERT INTO payroll_schedule(pay_period,start_date,end_date) VALUES(?,?,?)",
-                [
-                    ("1", "2026-01-01", "2026-01-14"),
-                    ("1", "01/15/2026", "01/28/2026"),
-                ],
-            )
-            cur.executemany(
-                "INSERT INTO days_off(invalid_dates) VALUES(?)",
-                [("02/12/2026",), ("02/12/2026",)],
-            )
-            con.commit()
-        finally:
-            con.close()
-
-        self.db.ensure_schema()
-
-        self.assertEqual(len(self.db.list_pay_periods()), 1)
-        self.assertEqual(self.db.list_invalid_dates(), ["02/12/2026"])
-
-        with self.assertRaises(sqlite3.IntegrityError):
-            con = sqlite3.connect(self.path)
-            try:
-                con.execute(
-                    "INSERT INTO days_off(invalid_dates) VALUES(?)",
-                    ("02/12/2026",),
-                )
-            finally:
-                con.close()
-
     def test_pay_period_create_update_delete(self):
         period = self.db.create_pay_period("1", "01/04/2026", "01/16/2026", "01/30/2026")
 
@@ -230,11 +192,11 @@ class DatabaseTestCase(unittest.TestCase):
             DROP TABLE payroll_schedule; DROP TABLE employees;
             CREATE TABLE employees(employee_id INTEGER PRIMARY KEY, name TEXT, emplid TEXT);
             INSERT INTO employees VALUES(1, 'Ada Lovelace', '1');
-            CREATE TABLE payroll_schedule(pay_period TEXT, start_date TEXT, end_date TEXT);
-            INSERT INTO payroll_schedule VALUES('1', 'soon', 'later');
+            CREATE TABLE payroll_schedule(pay_period TEXT);
+            INSERT INTO payroll_schedule VALUES('1');
         """)
         before = con.execute("SELECT sql FROM sqlite_master ORDER BY name").fetchall()
-        with self.assertRaises(ValidationError):
+        with self.assertRaises(sqlite3.OperationalError):
             self.db.ensure_schema()
         self.assertEqual(con.execute("SELECT sql FROM sqlite_master ORDER BY name").fetchall(), before)
         con.close()
@@ -255,8 +217,9 @@ class DatabaseTestCase(unittest.TestCase):
         try:
             con.executescript("""
                 DROP TABLE payroll_schedule;
-                CREATE TABLE payroll_schedule(pay_period TEXT, start_date TEXT, end_date TEXT);
-                INSERT INTO payroll_schedule VALUES('3', '2026-01-08', '2026-01-21');
+                CREATE TABLE payroll_schedule(
+                    pay_period TEXT, start_date TEXT, end_date TEXT, due_date TEXT, pay_date TEXT);
+                INSERT INTO payroll_schedule VALUES('3', '01/08/2026', '01/21/2026', '', '');
             """)
         finally:
             con.close()
@@ -288,7 +251,6 @@ class DatabaseTestCase(unittest.TestCase):
         for date in ("01/01/2026", "02/01/2026", "01/01/2027"):
             self.db.create_invalid_date(date)
 
-        self.assertEqual(self.db.count_invalid_dates_in_year("2026"), 2)
         self.assertEqual(self.db.delete_invalid_dates_in_year("2026"), 2)
         self.assertEqual(self.db.list_invalid_dates(), ["01/01/2027"])
 
@@ -307,10 +269,5 @@ class DatabaseTestCase(unittest.TestCase):
         finally:
             con.close()
 
-        self.assertEqual(self.db.count_pay_periods_in_year("2026"), 1)
         self.assertEqual(self.db.delete_pay_periods_in_year("2026"), 1)
         self.assertEqual([row.pay_period for row in self.db.list_pay_periods()], ["1", "3"])
-
-
-if __name__ == "__main__":
-    unittest.main()

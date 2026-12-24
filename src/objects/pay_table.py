@@ -44,7 +44,7 @@ class PayTable:
 
     def get_period_dates(self, pay_period: str) -> list[dt.datetime]:
         return [
-            self.date_offset(pay_period, offset)
+            self.pay_dict[pay_period][0] + dt.timedelta(days=offset)
             for offset in range(DAYS_PER_PAY_PERIOD)
         ]
 
@@ -56,9 +56,6 @@ class PayTable:
 
     def number(self, pay_period: str) -> int:
         return self.number_dict[pay_period]
-
-    def date_offset(self, pay_period: str, offset: int) -> dt.datetime:
-        return self.pay_dict[pay_period][0] + dt.timedelta(days=offset)
 
     def start_date_string(self, pay_period: str) -> str:
         return self.dated_str(self.pay_dict[pay_period][0])

@@ -12,10 +12,6 @@ from . import console
 from .work_days import WorkDaysFlow
 
 
-QuitApp = console.QuitApp
-BackApp = console.BackApp
-_prompt = console.prompt
-_yn = console.yes_no
 _TOTAL_STEPS = 3
 
 
@@ -23,8 +19,8 @@ def _step_employee() -> tuple[str, str]:
     console.section(1, _TOTAL_STEPS, "Employee")
 
     while True:
-        first = " ".join(_prompt("First name").split()).lower()
-        last = " ".join(_prompt("Last name").split()).lower()
+        first = " ".join(console.prompt("First name").split()).lower()
+        last = " ".join(console.prompt("Last name").split()).lower()
         full_name = f"{first} {last}"
         schedule_table = guide.Tables.schedule_table.value
 
@@ -43,7 +39,7 @@ def _step_employee() -> tuple[str, str]:
 
         console.info("This employee needs an EMPLID saved before a timesheet can be made.")
         while True:
-            emplid = _prompt("EMPLID (required)")
+            emplid = console.prompt("EMPLID (required)")
             try:
                 schedule_table.set_emplid(full_name, emplid)
             except DatabaseError as exc:
@@ -57,7 +53,7 @@ def _step_pay_period() -> str:
     console.section(2, _TOTAL_STEPS, "Pay Period")
     pay_table = guide.Tables.pay_table.value
 
-    if _yn("Auto-detect current pay period?"):
+    if console.yes_no("Auto-detect current pay period?"):
         pay_period = services.current_pay_period(pay_table)
         if pay_period is not None:
             start = pay_table.start_date_string(pay_period)
@@ -73,12 +69,12 @@ def _step_pay_period() -> str:
 
     _show_periods(pay_table)
     while True:
-        raw = _prompt("Pay period", hint="Its number, or any date in it such as 12/3")
+        raw = console.prompt("Pay period", hint="Its number, or any date in it such as 12/3")
         matches = _matching_periods(pay_table, raw)
         if len(matches) != 1:
             console.warn(
                 "More than one pay period fits that. Type a date in it with the year, "
-                f"such as {_with_year(matches[-1])}."
+                f"such as {pay_table.get_pay_dict()[matches[-1]][0]:%m/%d/%Y}."
                 if matches else f"{raw or 'That'} isn't in the pay periods listed above."
             )
             continue
@@ -94,11 +90,6 @@ def _show_periods(pay_table) -> None:
         print(f"  {console.color(f'{pay_table.number(pay_period):>3}', console.Color.BOLD)}  "
               f"{console.color(dates, console.Color.DIM)}")
     console.blank()
-
-
-def _with_year(pay_period: str) -> str:
-    year, month, day = pay_period.split("-")
-    return f"{month}/{day}/{year}"
 
 
 def _matching_periods(pay_table, raw: str) -> list[str]:
@@ -139,8 +130,7 @@ def _generate(first: str, last: str, pay_period: str) -> str:
     schedule_table = guide.Tables.schedule_table.value
     pay_table = guide.Tables.pay_table.value
     name = f"{first} {last}"
-    everyone = schedule_table.db.list_employees()
-    employee = services.find_employee(everyone, name)
+    employee = services.find_employee(schedule_table.db.list_employees(), name)
     if employee is None:
         raise NotFoundError(f"{name.strip().title()} isn't in Socks anymore.")
     changes = services.Changes(
@@ -148,25 +138,21 @@ def _generate(first: str, last: str, pay_period: str) -> str:
         schedule_table.get_missed_split_shifts(name),
         schedule_table.get_extra_days(name),
     )
-    # The schedule the questions were about, even if it was changed since.
-    days = services.build_days(pay_table, schedule_table.get(name), pay_period)
-
     file_name = services.timesheet_file_name(
-        services.file_names(everyone)[employee.name],
+        employee.file_name,
         pay_table.number(pay_period), pay_table.get_pay_dict()[pay_period][0],
     )
-    pdf, _ = services.generate_timesheet(
+    pdf, _, week_totals, total_hours = services.generate_timesheet(
         places.template_pdf(), employee, pay_period, pay_table, schedule_table, changes, file_name
     )
     folder = places.timesheets()
     folder.mkdir(parents=True, exist_ok=True)
     write_over(folder / file_name, pdf)
 
-    summary = services.summarize(days, changes)
     weeks = ", ".join(
-        f"week {number}: {hours:g}" for number, hours in enumerate(summary.week_totals, start=1)
+        f"week {number}: {hours:g}" for number, hours in enumerate(week_totals, start=1)
     )
-    total = console.color(f"{summary.total:g} hours", console.Color.BOLD)
+    total = console.color(f"{total_hours:g} hours", console.Color.BOLD)
     console.success(f"{total}  ({weeks})")
     return file_name
 
@@ -199,6 +185,9 @@ def main(in_menu: bool = False) -> bool:
                     try:
                         file_name = _generate(first, last, pay_period)
                     except OSError:
+                        if not places.template_pdf().is_file():
+                            console.warn("The blank timesheet PDF is missing. Install Socks again.")
+                            return False
                         console.warn("The timesheet could not be saved. If it's open in another "
                                      "program, close it and try again.")
                         return False
@@ -213,15 +202,15 @@ def main(in_menu: bool = False) -> bool:
                     console.success(f"Saved  →  {saved_name}")
 
                     pay_table = guide.Tables.pay_table.value
-                    due_date = console.color(
-                        pay_table.due_date_string(pay_period), console.Color.BOLD
-                    )
-                    pay_date = console.color(
-                        pay_table.pay_date_string(pay_period), console.Color.BOLD
-                    )
-                    console.info(
-                        f"Timesheet is due on {due_date}. You will be paid on {pay_date}."
-                    )
+                    dates = [
+                        f"{text} {console.color(date, console.Color.BOLD)}."
+                        for text, date in (
+                            ("Timesheet is due on", pay_table.due_date_string(pay_period)),
+                            ("You will be paid on", pay_table.pay_date_string(pay_period)),
+                        ) if date
+                    ]
+                    if dates:
+                        console.info(" ".join(dates))
                     console.rule()
                     thanks = console.color(
                         f"Thanks for using Socks, {first.title()}!",
@@ -232,23 +221,18 @@ def main(in_menu: bool = False) -> bool:
                     console.rule()
                     console.blank()
                     return False
-            except BackApp:
+            except console.BackApp:
                 if step > 1:
                     step -= 1
                 elif in_menu:
                     return False
                 else:
                     console.info("Already at the first step.")
-    except QuitApp:
+    except (console.QuitApp, KeyboardInterrupt) as stop:
+        words = "Goodbye!" if isinstance(stop, console.QuitApp) else "Interrupted. Goodbye!"
         console.blank()
         console.rule()
-        print(console.color("  Goodbye! 🧦", console.Color.DIM))
-        console.rule()
-        console.blank()
-    except KeyboardInterrupt:
-        console.blank()
-        console.rule()
-        print(console.color("  Interrupted. Goodbye! 🧦", console.Color.DIM))
+        print(console.color(f"  {words} 🧦", console.Color.DIM))
         console.rule()
         console.blank()
     return True

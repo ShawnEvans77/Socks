@@ -18,6 +18,8 @@ class EmployeeScheduleCrudTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = SocksDatabase(str(Path(self.tmp.name) / "socks.db"))
         self.db.ensure_schema()
+        self.wrapper = wrapper_module.Wrapper.__new__(wrapper_module.Wrapper)
+        self.wrapper.db = self.db
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -25,8 +27,6 @@ class EmployeeScheduleCrudTests(unittest.TestCase):
     def test_new_employee_wizard_collects_validated_week_and_allows_revision(self):
         existing_schedule = weekly_schedule()
         self.db.create_employee("Jamie Rivera", existing_schedule, "11111111")
-        wrapper = wrapper_module.Wrapper.__new__(wrapper_module.Wrapper)
-        wrapper.db = self.db
         inputs = [
             "JAMIE", "RIVERA",              # Case-insensitive duplicate name.
             "T" * 31, "Ng",                 # Too long for the PDF.
@@ -49,7 +49,7 @@ class EmployeeScheduleCrudTests(unittest.TestCase):
 
         with patch("builtins.input", side_effect=inputs), \
              redirect_stdout(StringIO()):
-            wrapper.create_employee()
+            self.wrapper.create_employee()
 
         employees = self.db.list_employees()
         created = next(employee for employee in employees if employee.name == "Taylor Ng")
@@ -64,17 +64,15 @@ class EmployeeScheduleCrudTests(unittest.TestCase):
         # The next timesheet reads the same thing.
         table = ScheduleTable(self.db)
         self.assertEqual(table.get_emplid("taylor ng"), "90000001")
-        self.assertEqual(table.get_dept_number("taylor ng"), "700-12")
-        self.assertEqual(table.get("taylor ng")[3], [("12PM", "2PM"), ("2:30PM", "3:30PM")])
+        self.assertEqual(table.employee("taylor ng").dept_number, "700-12")
+        self.assertEqual(table.get("taylor ng")[3], (("12PM", "2PM"), ("2:30PM", "3:30PM")))
 
     def test_new_employee_cancel_before_save_leaves_no_partial_record(self):
-        wrapper = wrapper_module.Wrapper.__new__(wrapper_module.Wrapper)
-        wrapper.db = self.db
         inputs = ["Taylor", "Ng", "90000001", "19.12", "", "", "", "n", "n", "n", "n", "n", "n", "n", "b"]
 
         with patch("builtins.input", side_effect=inputs), \
              redirect_stdout(StringIO()):
-            wrapper.create_employee()
+            self.wrapper.create_employee()
 
         self.assertEqual(self.db.list_employees(), [])
 
@@ -82,8 +80,6 @@ class EmployeeScheduleCrudTests(unittest.TestCase):
         schedule = weekly_schedule()
         schedule[4] = [("10AM", "1PM")]
         self.db.create_employee("Sample Person", schedule, "12345678")
-        wrapper = wrapper_module.Wrapper.__new__(wrapper_module.Wrapper)
-        wrapper.db = self.db
         inputs = [
             "sAmPlE pErSoN", "thu", "y",
             "12PM", "2PM", "1:30PM", "3PM",  # Overlapping second interval.
@@ -92,7 +88,7 @@ class EmployeeScheduleCrudTests(unittest.TestCase):
 
         with patch("builtins.input", side_effect=inputs), \
              redirect_stdout(StringIO()):
-            wrapper.update_employee_schedule()
+            self.wrapper.update_employee_schedule()
 
         employee = self.db.list_employees()[0]
         self.assertEqual(employee.schedule[4], (("12PM", "2PM"), ("2:15PM", "3:15PM")))
@@ -101,12 +97,10 @@ class EmployeeScheduleCrudTests(unittest.TestCase):
         schedule = weekly_schedule()
         schedule[1] = [("9AM", "12PM")]
         self.db.create_employee("Sample Person", schedule, "12345678")
-        wrapper = wrapper_module.Wrapper.__new__(wrapper_module.Wrapper)
-        wrapper.db = self.db
 
         with patch("builtins.input", side_effect=["Sample Person", "Monday", "n", "OFF"]), \
              redirect_stdout(StringIO()):
-            wrapper.update_employee_schedule()
+            self.wrapper.update_employee_schedule()
 
         self.assertEqual(self.db.list_employees()[0].schedule[1], ())
 
@@ -114,13 +108,11 @@ class EmployeeScheduleCrudTests(unittest.TestCase):
         schedule = weekly_schedule()
         schedule[4] = [("12PM", "2PM"), ("2:15PM", "3:15PM")]
         self.db.create_employee("Shawn Evans", schedule, "90000001")
-        wrapper = wrapper_module.Wrapper.__new__(wrapper_module.Wrapper)
-        wrapper.db = self.db
         output = StringIO()
 
         with redirect_stdout(output):
-            wrapper.read_employee_names_and_emplids()
-            wrapper.read_employee_schedules()
+            self.wrapper.read_employee_names_and_emplids()
+            self.wrapper.read_employee_schedules()
 
         text = output.getvalue()
         self.assertIn("Shawn Evans", text)
@@ -132,31 +124,27 @@ class EmployeeScheduleCrudTests(unittest.TestCase):
 
     def test_employee_department_can_be_updated_from_crud(self):
         self.db.create_employee("Shawn Evans", weekly_schedule(), "90000001")
-        wrapper = wrapper_module.Wrapper.__new__(wrapper_module.Wrapper)
-        wrapper.db = self.db
 
         with patch("builtins.input", side_effect=[
                  "shawn evans", "Math", "shawn evans", "x", "700-12", "shawn evans", "0042"]), \
              redirect_stdout(StringIO()):
-            wrapper.update_employee_department()
-            wrapper.update_employee_dept_number()
-            wrapper.update_employee_extension()
+            self.wrapper.update_employee_department()
+            self.wrapper.update_employee_dept_number()
+            self.wrapper.update_employee_extension()
 
         shawn = self.db.list_employees()[0]
         self.assertEqual((shawn.department, shawn.dept_number, shawn.extension), ("Math", "700-12", "0042"))
         table = ScheduleTable(self.db)
-        self.assertEqual(table.get_department("Shawn Evans"), "Math")
-        self.assertEqual(table.get_dept_number("Shawn Evans"), "700-12")
-        self.assertEqual(table.get_extension("Shawn Evans"), "0042")
+        self.assertEqual(table.employee("Shawn Evans").department, "Math")
+        self.assertEqual(table.employee("Shawn Evans").dept_number, "700-12")
+        self.assertEqual(table.employee("Shawn Evans").extension, "0042")
 
     def test_split_shifts_typed_in_reverse_are_reported_earliest_first(self):
         self.db.create_employee("Shawn Evans", weekly_schedule(), "12345678")
-        wrapper = wrapper_module.Wrapper.__new__(wrapper_module.Wrapper)
-        wrapper.db = self.db
         output = StringIO()
         with patch("builtins.input", side_effect=["shawn evans", "tue", "y", "3", "5", "9", "11"]), \
              redirect_stdout(output):
-            wrapper.update_employee_schedule()
+            self.wrapper.update_employee_schedule()
         self.assertIn("schedule updated: 9AM - 11AM, then 3PM - 5PM", output.getvalue())
 
     def test_a_prompt_with_only_a_default_has_a_clean_hint(self):
@@ -164,7 +152,3 @@ class EmployeeScheduleCrudTests(unittest.TestCase):
         with patch("builtins.input", return_value=""), redirect_stdout(output):
             self.assertEqual(wrapper_module.Wrapper._prompt("Department", default="Math"), "Math")
         self.assertIn("(Enter for Math)", output.getvalue())
-
-
-if __name__ == '__main__':
-    unittest.main()

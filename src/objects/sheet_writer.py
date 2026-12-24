@@ -2,11 +2,9 @@ from ..constants import guide
 from ..constants.schedule import DAYS_PER_WEEK, weekday_index
 from ..utils import places
 from ..utils.database import (
-    ValidationError,
     add_hours,
     day_hours,
     format_pay_rate,
-    normalize_shift_segments,
     normalize_weekday_segments,
     parse_time,
 )
@@ -130,9 +128,6 @@ class _Marks:
     def setFillColorRGB(self, *_color):
         pass
 
-    def setStrokeColorRGB(self, *_color):
-        pass
-
     def _text(self, x, y, text, anchor):
         self.items.append({
             "kind": "text", "x": round(x, 2), "y": round(y, 2), "text": text,
@@ -144,9 +139,6 @@ class _Marks:
 
     def drawCentredString(self, x, y, text):
         self._text(x, y, text, "middle")
-
-    def drawRightString(self, x, y, text):
-        self._text(x, y, text, "end")
 
     def line(self, x1, y1, x2, y2):
         self.items.append({
@@ -190,26 +182,10 @@ class SheetWriter:
         self.dates = self.pay_table.get_period_dates(self.pay_period)
 
     def write_timesheet(self):
-        '''Writes all needed information on the timesheet.'''
-
-        self.write_last_name()
-        self.write_first_name()
-        self.write_pay_period()
-        self.write_department()
-        self.write_pay()
-        self.write_department_number()
-        self.write_department_extension()
+        self.write_details()
         self.write_dates()
-        self.write_hours()
-        self.write_ca_checkbox()
+        self.hours = self.write_hours()
         self.flatten_form()
-
-    def write_ca_checkbox(self):
-        """Select the College Assistant checkbox in the template."""
-        from pypdf.generic import NameObject
-
-        checkbox = self._widget(guide.Indices.ca_checkbox_name.value)
-        checkbox[NameObject("/V")] = checkbox[NameObject("/AS")] = NameObject("/1")
 
     def _layers(self):
         return (
@@ -235,10 +211,7 @@ class SheetWriter:
             pagesize=(float(self.page.mediabox.width), float(self.page.mediabox.height)),
         )
         for draw in self._layers():
-            overlay_canvas.saveState()
-            overlay_canvas.setFillColorRGB(0, 0, 0)
             draw(overlay_canvas)
-            overlay_canvas.restoreState()
         overlay_canvas.save()
         overlay_buffer.seek(0)
         self.page.merge_page(PdfReader(overlay_buffer).pages[0])
@@ -260,9 +233,7 @@ class SheetWriter:
             text = str(value)
             font = _font_for(text)
             x0, y0, x1, y1 = (float(number) for number in widget["/Rect"])
-            default_appearance = str(widget.get("/DA", ""))
-            match = re.search(r"/[^\s]+\s+([\d.]+)\s+Tf", default_appearance)
-            font_size = float(match.group(1)) if match else 10
+            font_size = 10.0
             available_width = x1 - x0 - 4
             while font_size > 5 and pdfmetrics.stringWidth(text, font, font_size) > available_width:
                 font_size -= 0.25
@@ -274,13 +245,7 @@ class SheetWriter:
             ascent, descent = pdfmetrics.getAscentDescent("Helvetica", font_size)
             baseline = (y0 + y1) / 2 - (ascent + descent) / 2
             overlay_canvas.setFont(font, font_size)
-            alignment = int(widget.get("/Q", 0))
-            if alignment == 1:
-                overlay_canvas.drawCentredString((x0 + x1) / 2, baseline, text)
-            elif alignment == 2:
-                overlay_canvas.drawRightString(x1 - 2, baseline, text)
-            else:
-                overlay_canvas.drawString(x0 + 2, baseline, text)
+            overlay_canvas.drawCentredString((x0 + x1) / 2, baseline, text)
 
         x0, y0, x1, y1 = self._field_rect(guide.Indices.ca_checkbox_name.value)
         overlay_canvas.setLineWidth(0.8)
@@ -332,60 +297,28 @@ class SheetWriter:
             raise ValueError(f"PDF field {field} was not found.")
         return widget
 
-    def write_last_name(self):
-        '''Writes the person's last name to time the time sheet.'''
-
-        last_name_field = SheetWriter.txt_field(guide.Indices.last_name_index.value)
-        self.update_field(last_name_field, printed_name(self.first_name, self.last_name)[1])
-
-    def write_first_name(self):
-        '''Write this person's first name to the time sheet.'''
-
-        first_name_field = SheetWriter.txt_field(guide.Indices.first_name_index.value)
-        self.update_field(first_name_field, printed_name(self.first_name, self.last_name)[0])
-
-    def write_pay_period(self):
-        """Write the pay period, with its dates unless the settings say only the number."""
-        pay_period_field = SheetWriter.txt_field(
-            guide.Indices.pay_period_index.value
-        )
-        self.update_field(pay_period_field, self.pay_table.period_label(self.pay_period))
-
-    def write_department(self):
-        """Write the employee's department."""
-        self._write_guide_field(
-            guide.Indices.dept_index.value, self.schedule_table.get_department(self.name)
-        )
-
-    def write_pay(self):
-        """Write the employee's own hourly pay rate."""
-        rate = format_pay_rate(self.schedule_table.get_pay_rate(self.name))
-        self._write_guide_field(guide.Indices.rate_index.value, rate)
-
-    def write_department_number(self):
-        """Write the department number."""
-        self._write_guide_field(
-            guide.Indices.dept_num_index.value, self.schedule_table.get_dept_number(self.name)
-        )
-
-    def write_department_extension(self):
-        """Write the department extension."""
-        self._write_guide_field(
-            guide.Indices.dept_ext_index.value, self.schedule_table.get_extension(self.name)
-        )
-
-    def _write_guide_field(self, index: int, value: str) -> None:
-        self.update_field(SheetWriter.txt_field(index), value)
+    def write_details(self):
+        """The pay period and who the person is. Only the number if the settings say so."""
+        employee, index = self.schedule_table.employee(self.name), guide.Indices
+        first, last = printed_name(self.first_name, self.last_name)
+        for field, text in (
+            (index.last_name_index, last), (index.first_name_index, first),
+            (index.pay_period_index, self.pay_table.period_label(self.pay_period)),
+            (index.dept_index, employee.department),
+            (index.rate_index, format_pay_rate(employee.pay_rate)),
+            (index.dept_num_index, employee.dept_number),
+            (index.dept_ext_index, employee.extension),
+        ):
+            self.update_field(SheetWriter.txt_field(field.value), text)
 
     def write_dates(self):
-        '''Writes all fourteen days of the current pay period to the timesheet.'''
-
         for day, day_index in enumerate(guide.Indices.date_indices.value):
             date_field = SheetWriter.txt_field(day_index)
             date_string = self.pay_table.date_str(self.dates[day])
             self.update_field(date_field, date_string)
 
     def write_hours(self):
+        """Fill in each day. Returns the hours of each week."""
         schedule_table = self.schedule_table
         schedule = schedule_table.get(self.name)
         invalid_dates = set(self.pay_table.get_invalid_dates())
@@ -410,7 +343,7 @@ class SheetWriter:
             week_hours[index // DAYS_PER_WEEK].append(hours)
             self._write_worked_day(index, segments, hours)
 
-        self._write_totals([add_hours(hours) for hours in week_hours])
+        return self._write_totals([add_hours(hours) for hours in week_hours])
 
     @staticmethod
     def _segments_for_date(
@@ -419,10 +352,7 @@ class SheetWriter:
     ):
         extra_shift = extra_days.get(date)
         if extra_shift:
-            try:
-                return list(normalize_shift_segments(extra_shift)), True
-            except ValidationError as exc:
-                raise ValidationError(f"{date.strftime('%m/%d')}: {exc}") from exc
+            return list(extra_shift), True
 
         # Saved schedules are checked again here, so a bad row in the database
         # can never produce negative or double-counted hours on a timesheet.
@@ -447,10 +377,6 @@ class SheetWriter:
             self.update_field(time_in_field, segments[0][0])
             self.update_field(time_out_field, segments[0][1])
         else:
-            self.update_field(time_in_field, "")
-            self.update_field(time_out_field, "")
-            meal_index = guide.Indices.meal_period_indices.value[index]
-            self.update_field(SheetWriter.txt_field(meal_index), "")
             self.split_shift_cells.append(
                 (
                     self._field_rect(time_in_field),
@@ -469,7 +395,7 @@ class SheetWriter:
             hours_text,
         )
 
-    def _write_totals(self, week_totals: list[float]) -> None:
+    def _write_totals(self, week_totals: list[float]) -> tuple[list[float], float]:
         for total, indices in zip(week_totals, guide.Indices.sub_totals_indices.value):
             for index in indices:
                 self.update_field(SheetWriter.txt_field(index), f"{total:g}")
@@ -477,10 +403,10 @@ class SheetWriter:
         total_hours = add_hours(week_totals)
         for index in guide.Indices.total_hours_index.value:
             self.update_field(SheetWriter.txt_field(index), f"{total_hours:g}")
+        return week_totals, total_hours
 
     def draw_split_shifts(self, overlay_canvas):
         """Draw paired times diagonally in the Time In and Time Out cells."""
-        overlay_canvas.setStrokeColorRGB(0, 0, 0)
         overlay_canvas.setLineWidth(0.65)
 
         for time_in_rect, time_out_rect, segments in self.split_shift_cells:
@@ -497,21 +423,11 @@ class SheetWriter:
         return tuple(float(value) for value in self._widget(field)["/Rect"])
 
     @staticmethod
-    def _draw_diagonal_times(overlay_canvas, rect, times):
+    def _draw_diagonal_times(overlay_canvas, rect, labels):
         from reportlab.pdfbase.pdfmetrics import stringWidth
 
         x0, y0, x1, y1 = rect
-        available_width = x1 - x0 - 5
-        labels = list(times)
         font_size = 7.0
-        while font_size > 5.0 and max(
-            stringWidth(label, "Helvetica-Bold", font_size) for label in labels
-        ) > available_width:
-            font_size -= 0.25
-        if max(
-            stringWidth(label, "Helvetica-Bold", font_size) for label in labels
-        ) > available_width:
-            raise ValueError("A split-shift time label does not fit in its PDF cell.")
 
         overlay_canvas.line(x0 + 1, y0 + 0.5, x1 - 1, y1 - 2)
         overlay_canvas.setFont("Helvetica-Bold", font_size)
@@ -529,21 +445,13 @@ class SheetWriter:
         overlay_canvas.drawString(first_x, first_y, labels[0])
         overlay_canvas.drawString(second_x, second_y, labels[1])
 
-    def set_title(self, title: str):
-        """Set the PDF's document title.
-
-        Browser viewers use it as the file name for "Save to Drive" and
-        similar actions, so it must match the timesheet's file name instead
-        of the template's own title.
-        """
-
-        self.writer.add_metadata({"/Title": title})
-
     def to_bytes(self, title: str | None = None) -> bytes:
         """Return the finished timesheet PDF as bytes."""
 
         if title:
-            self.set_title(title)
+            # Browser viewers use it as the file name for "Save to Drive" and similar
+            # actions, so it must match the timesheet's file name.
+            self.writer.add_metadata({"/Title": title})
         buffer = BytesIO()
         self.writer.write(buffer)
         return buffer.getvalue()

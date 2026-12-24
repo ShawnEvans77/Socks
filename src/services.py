@@ -12,40 +12,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .constants.payroll import DEFAULT_DEPARTMENT, DEFAULT_DEPT_NUMBER, DEFAULT_EXTENSION
-from .constants.schedule import DAYS_PER_WEEK, weekday_index
+from .constants.schedule import weekday_index
 from .objects.sheet_writer import SheetWriter
-from .utils.times import not_a_time, spoken_time
+from .utils.times import spoken_time
 from .utils.database import (
     DATE_FORMAT,
     ValidationError,
-    add_hours,
-    day_hours,
     normalize_shift_segments,
     parse_date,
-    parse_time,
+    parse_emplid,
     split_name,
     time_minutes,
 )
 
-_INPUT_TIME = re.compile(r"([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?")
 _INPUT_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 # ─── Time and date conversion ────────────────────────────────────────────────
-
-def time_from_input(value: str | None) -> str:
-    """Turn a browser time ("14:15") or typed time ("2:15PM") into Socks format."""
-
-    value = (value or "").strip()
-    match = _INPUT_TIME.fullmatch(value)
-    if not match:
-        return parse_time(value)
-
-    hour, minute = int(match.group(1)), match.group(2)
-    meridiem = "AM" if hour < 12 else "PM"
-    hour = hour % 12 or 12
-    return parse_time(f"{hour}{meridiem}" if minute == "00" else f"{hour}:{minute}{meridiem}")
-
 
 def date_from_input(value: str | None, label: str = "Date") -> str:
     """Turn a browser date ("2026-11-13") or typed MM/DD/YYYY into MM/DD/YYYY."""
@@ -75,15 +58,7 @@ def parse_intervals(start1, end1, start2, end2) -> tuple[tuple[str, str], ...]:
     if any(second) and not any(first):
         raise ValidationError("Fill in the first shift before adding a second one.")
 
-    names = ("Start time", "End time", "Second shift start time", "Second shift end time")
-    read = []
-    for name, value in zip(names, raw):
-        try:
-            read.append(time_from_input(value) if value else "")
-        except ValidationError:
-            raise ValidationError(not_a_time(value, name)) from None
-    segments = [(read[at], read[at + 1]) for at in (0, 2) if read[at]]
-    return normalize_shift_segments(segments)
+    return normalize_shift_segments([shift for shift in (first, second) if any(shift)])
 
 
 def format_shifts(segments) -> str:
@@ -109,18 +84,14 @@ def shift_fields(segments) -> list[str]:
     return times + [""] * (4 - len(times))
 
 
-def join_words(words) -> str:
-    """["Mon", "Tue", "Wed"] as "Mon, Tue and Wed"."""
-
-    words = list(words)
-    return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
-
-
 def join_days(names) -> str:
-    """Join day names. "Tue, Dec 1" loses its comma when it isn't the only one."""
+    """["Mon, Dec 1", "Tue, Dec 2"] as "Mon Dec 1 and Tue Dec 2". One alone keeps its comma."""
 
     names = list(names)
-    return join_words(name.replace(",", "") for name in names) if len(names) > 1 else join_words(names)
+    if len(names) < 2:
+        return "".join(names)
+    *others, last = (name.replace(",", "") for name in names)
+    return f"{', '.join(others)} and {last}"
 
 
 # ─── Names ───────────────────────────────────────────────────────────────────
@@ -153,36 +124,14 @@ def department_defaults(employees) -> dict[str, str]:
     }
 
 
-def file_names(employees) -> dict[str, str]:
-    """What each person's timesheets start with: "Shawn_Evans", the whole name, so people who
-    share a last name don't replace each other's. Names that come out the same without their
-    punctuation, such as Mary O'Brien and Mary OBrien, get a number."""
-
-    names, taken = {}, set()
-    for employee in employees:
-        words = [re.sub(r"[^\w-]", "", word) for word in employee.name.split()]
-        plain = name = "_".join(word[:1].upper() + word[1:] for word in words if word) or "Employee"
-        count = 1
-        while name.casefold() in taken:
-            count += 1
-            name = f"{plain}_{count}"
-        taken.add(name.casefold())
-        names[employee.name] = name
-    return names
-
-
 def timesheet_file_name(file_name: str, number: int, start: dt.date) -> str:
-    """"Shawn_Evans_Timesheet_22_2026.pdf". With the year, because the numbers come round again."""
+    """"Shawn_Evans_Timesheet_22_2026.pdf". With the year, because the numbers come round again.
 
-    return f"{file_name}_Timesheet_{number}_{start.year}.pdf"
+    That is every 364 days, so one can start on January 1 and again on December 31. A
+    period that starts in a year's last two days gets the whole date."""
 
-
-def old_timesheet_file_name(name: str, pay_period: int) -> str:
-    """What version 1.1 and earlier called it, to recognize timesheets saved then."""
-
-    _, last = split_name(name)
-    safe_last = re.sub(r"[^\w-]", "", last) or "Employee"
-    return f"{safe_last.capitalize()}_Timesheet_{int(pay_period)}.pdf"
+    when = f"{start:%Y-%m-%d}" if (start.month, start.day) >= (12, 30) else start.year
+    return f"{file_name}_Timesheet_{number}_{when}.pdf"
 
 
 def saved_timesheets(folder: Path) -> list[tuple[Path, float]]:
@@ -230,12 +179,6 @@ class Changes:
     missed_days: set = field(default_factory=set)
     missed_split_shifts: dict = field(default_factory=dict)
     extra_days: dict = field(default_factory=dict)
-
-
-@dataclass
-class Summary:
-    week_totals: list[float]
-    total: float
 
 
 def build_days(pay_table, schedule, pay_period: str) -> list[Day]:
@@ -313,28 +256,6 @@ def _apply_answer(day: Day, answer: dict, changes: Changes) -> None:
         raise ValidationError("Say what happened on this day.")
 
 
-def summarize(days: list[Day], changes: Changes) -> Summary:
-    """Add up the hours exactly the way the PDF writer does."""
-
-    invalid_dates = {day.date for day in days if day.is_holiday}
-    week_hours = [[] for _ in range(max(1, -(-len(days) // DAYS_PER_WEEK)))]
-
-    for day in days:
-        segments, worked = SheetWriter._segments_for_date(
-            day.date,
-            day.scheduled,
-            invalid_dates,
-            changes.missed_days,
-            changes.missed_split_shifts,
-            changes.extra_days,
-        )
-        if worked:
-            week_hours[day.index // DAYS_PER_WEEK].append(day_hours(segments))
-
-    week_totals = [add_hours(hours) for hours in week_hours]
-    return Summary(week_totals, add_hours(week_totals))
-
-
 def period_samples(pay_table) -> dict[str, str]:
     """This pay period (or the last one there is) both ways the PDF can print it."""
     period = current_pay_period(pay_table) or max(pay_table.get_pay_dict(), default=None)
@@ -349,8 +270,9 @@ def period_samples(pay_table) -> dict[str, str]:
 def generate_timesheet(
     template_pdf, employee, pay_period: str, pay_table, schedule_table, changes: Changes,
     file_name: str,
-) -> tuple[bytes, list[dict]]:
-    """Fill in the PDF template. Returns the PDF, and what was drawn on the form."""
+) -> tuple[bytes, list[dict], list[float], float]:
+    """Fill in the PDF template. Returns the PDF, what was drawn on the form, and the
+    hours of each week and in all."""
 
     schedule_table.add_missed_days(employee.name, set(changes.missed_days))
     schedule_table.add_missed_split_shifts(employee.name, changes.missed_split_shifts)
@@ -362,4 +284,13 @@ def generate_timesheet(
     )
     sheet.name = employee.name
     sheet.write_timesheet()
-    return sheet.to_bytes(title=file_name.removesuffix(".pdf")), sheet.marks()
+    return sheet.to_bytes(title=file_name.removesuffix(".pdf")), sheet.marks(), *sheet.hours
+
+
+def unused_emplid(typed: str, others) -> str:
+    """The EMPLID that was typed, if it is one and none of ``others`` has it."""
+
+    emplid = parse_emplid(typed)
+    if any(other.emplid == emplid for other in others):
+        raise ValidationError(f"EMPLID {emplid} is already assigned to another employee.")
+    return emplid

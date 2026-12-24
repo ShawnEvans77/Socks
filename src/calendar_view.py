@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from .constants.payroll import FIRST_PAY_PERIOD, LAST_PAY_PERIOD
 from .utils.database import DATE_FORMAT
 
 
@@ -18,12 +19,10 @@ def to_date(value: str | None) -> dt.date | None:
         return None
 
 
-def short_date(value: dt.date | None, reference_year: int | None = None) -> str:
+def short_date(value: dt.date, reference_year: int) -> str:
     """"Nov 29", plus the year when it is not the reference year."""
-    if value is None:
-        return ""
     text = f"{value:%b} {value.day}"
-    if reference_year is not None and value.year != reference_year:
+    if value.year != reference_year:
         text += f", {value.year}"
     return text
 
@@ -36,24 +35,22 @@ def date_range(start: dt.date, end: dt.date, this_year: int) -> str:
 
 # Pay periods
 
-def next_period_defaults(periods, first: int, last: int) -> dict[str, str]:
+def next_period_defaults(periods) -> dict[str, str]:
     """Prefill for the add form: the number after the latest period's, start the day after
     it ends, and due and pay dates at the same offsets it used."""
-    values = {"number": str(first), "start": "", "due": "", "pay": ""}
-    dated = [(to_date(p.end_date), p) for p in periods]
-    dated = [(end, p) for end, p in dated if end is not None]
-    latest = max(dated, key=lambda pair: pair[0])[1] if dated else None
+    values = {"number": str(FIRST_PAY_PERIOD), "start": "", "due": "", "pay": ""}
+    latest = max(periods, key=lambda period: to_date(period.end_date), default=None)
 
     if latest is not None:
         number = int(latest.pay_period) + 1
-        values["number"] = str(first if number > last else number)
+        values["number"] = str(FIRST_PAY_PERIOD if number > LAST_PAY_PERIOD else number)
         start = to_date(latest.start_date)
         end = to_date(latest.end_date)
         new_start = end + dt.timedelta(days=1)
         values["start"] = new_start.isoformat()
         for key, stored in (("due", latest.due_date), ("pay", latest.pay_date)):
             old = to_date(stored)
-            if old is not None and start is not None:
+            if old is not None:
                 values[key] = (new_start + (old - start)).isoformat()
     return values
 
@@ -63,8 +60,6 @@ def period_rows(periods, current: str | None) -> list[dict]:
     rows = []
     for period in periods:
         start, end = to_date(period.start_date), to_date(period.end_date)
-        if start is None or end is None:
-            continue
         due, pay = to_date(period.due_date), to_date(period.pay_date)
         rows.append({
             "number": period.pay_period,

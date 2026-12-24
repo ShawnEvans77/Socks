@@ -1,7 +1,5 @@
 # Builds SocksSetup.exe and Socks.zip.
-# To release: change VERSION in src/constants/version.py, commit, then
-#   git tag v1.2.3
-#   git push origin main v1.2.3
+# To release, follow PROGRESS.md.
 # Running it by hand from the Actions tab builds and tests without releasing.
 name: Release
 

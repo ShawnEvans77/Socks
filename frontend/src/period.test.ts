@@ -23,6 +23,8 @@ const found = (text: string) => matching(text, choices).map(({ number }) => numb
 test('finds periods by the start of their number', () => {
   expect(found('1')).toEqual([1, 12])
   expect(found(' #26 ')).toEqual([26])
+  expect(found('026')).toEqual([26])
+  expect(found('05/31')).toEqual([12])
   expect(found('6')).toEqual([])
   // Digits never match the dates, only the number.
   expect(found('2026')).toEqual([])

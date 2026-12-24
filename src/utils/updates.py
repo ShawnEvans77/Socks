@@ -1,8 +1,8 @@
 """Is there a newer Socks? Asks GitHub once per start, and says nothing when it can't.
 
 Socks never needs the internet: with no connection, or GitHub down, the answer
-is simply "nothing newer". Only the downloaded programs ask, since a copy run from
-source is updated with git. ``SOCKS_PRETEND_VERSION=1.0.0`` makes any copy ask as
+is simply "nothing newer". Only the downloaded programs ask by themselves, since a
+copy run from source is updated with git. Settings asks from any copy. ``SOCKS_PRETEND_VERSION=1.0.0`` makes any copy ask as
 if it were that version, for testing.
 
 An update downloads the release's SocksSetup.exe and runs it with /SILENT. The
@@ -53,7 +53,7 @@ class Release:
 _MARKS = re.compile(r"\*\*|\*|`")
 
 
-def whats_new(body: str, version: str) -> tuple[str, ...]:
+def whats_new(body: str | None, version: str) -> tuple[str, ...]:
     """The bullet lines under "## What's new in <version>" in release notes, without Markdown."""
     lines, inside = [], False
     for line in body.splitlines() if isinstance(body, str) else ():
@@ -104,7 +104,7 @@ def _fetch(timeout: float) -> Release | None:
                 number = version.lstrip("v")
                 return Release(
                     number, url, int(asset["size"]), str(latest["html_url"]),
-                    whats_new(latest.get("body") or "", number),
+                    whats_new(latest.get("body"), number),
                 )
     except Exception:  # offline, timed out, rate limited, odd answer: nothing newer
         pass
@@ -230,8 +230,6 @@ def start_installer(path: Path, reopen: str) -> None:
     """Hand over to the installer. The caller should close right after."""
     if sys.platform != "win32":
         raise UpdateError("Updates only install on Windows.")
-    if reopen not in ("window", "cmd"):
-        raise ValueError(reopen)
     try:
         subprocess.Popen(
             [str(path), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/reopen={reopen}"],

@@ -156,7 +156,7 @@ function Form({ employee, defaults }: Employees & { employee?: Employee }) {
       </section>
 
       {employee && (
-        <div className="tools">
+        <div className="actions tools">
           <button type="button" className="btn danger-quiet" onClick={remove}>Delete employee</button>
         </div>
       )}

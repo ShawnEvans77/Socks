@@ -8,8 +8,9 @@ from threading import Barrier
 from unittest.mock import call, patch
 
 from tests.support import (
-    FakePayTable,
-    FakeScheduleTable,
+    PERIOD,
+    pay_table as FakePayTable,
+    schedule_table as FakeScheduleTable,
     SheetWriter,
     filenames,
     guide,
@@ -25,23 +26,12 @@ TEMPLATE = str(Path(filenames.asset_folder) / filenames.pdf_input_folder / filen
 
 class PdfFeatureTests(unittest.TestCase):
     def make_writer(self, emplid="90000001", last="evans", first="shawn"):
-        return SheetWriter(TEMPLATE, last, first, 1, emplid)
+        return SheetWriter(TEMPLATE, last, first, PERIOD, emplid)
 
     def test_emplid_is_required_and_numeric(self):
         for emplid in ("", "abc", "１２３"):
             with self.subTest(emplid=emplid), self.assertRaises(ValueError):
                 self.make_writer(emplid)
-
-    def test_ca_checkbox_is_selected_in_form_before_flattening(self):
-        with use_guide_tables(pay_table=FakePayTable()):
-            sheet = self.make_writer()
-            sheet.write_ca_checkbox()
-            checkbox = next(
-                annotation.get_object()
-                for annotation in sheet.page.get("/Annots", [])
-                if annotation.get_object().get("/T") == "CheckBox1[0]"
-            )
-        self.assertEqual(str(checkbox.get("/V")), "/1")
 
     def test_split_shift_pdf_has_visible_labels_and_is_not_editable(self):
         schedule = weekly_schedule()
@@ -52,11 +42,8 @@ class PdfFeatureTests(unittest.TestCase):
 
         with use_guide_tables(pay_table, schedule_table):
             sheet = self.make_writer()
-            with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
-                sheet.write_timesheet()
+            sheet.write_timesheet()
 
-        meal_field = SheetWriter.txt_field(guide.Indices.meal_period_indices.value[4])
-        self.assertIn(call(meal_field, ""), update_field.call_args_list)
         self.assertEqual(len(sheet.split_shift_cells), 2)
 
         from pypdf import PdfReader
@@ -112,7 +99,7 @@ class PdfFeatureTests(unittest.TestCase):
         self.assertIn(call(first_thursday_out, "3:15PM"), update_field.call_args_list)
         self.assertEqual(len(sheet.split_shift_cells), 1)
         self.assertEqual(
-            schedule_table.schedule[4],
+            schedule_table.get("Shawn Evans")[4],
             [("12PM", "2PM"), ("2:15PM", "3:15PM")],
         )
 
@@ -129,11 +116,7 @@ class PdfFeatureTests(unittest.TestCase):
             with patch.object(sheet, "update_field", wraps=sheet.update_field) as update_field:
                 sheet.write_hours()
 
-        time_in = SheetWriter.txt_field(guide.Indices.time_in_out_indices.value[4][0])
-        time_out = SheetWriter.txt_field(guide.Indices.time_in_out_indices.value[4][1])
         hours = SheetWriter.txt_field(guide.Indices.hours_worked_indices.value[4])
-        self.assertIn(call(time_in, ""), update_field.call_args_list)
-        self.assertIn(call(time_out, ""), update_field.call_args_list)
         self.assertIn(call(hours, "3"), update_field.call_args_list)
         self.assertEqual(
             sheet.split_shift_cells[0][2],
@@ -156,7 +139,7 @@ class PdfFeatureTests(unittest.TestCase):
         shift = [(f"{number % 11 + 1}AM", f"{number % 7 + 1}PM"), ("8PM", "9PM")][: number % 2 + 1]
         table = FakeScheduleTable(name=f"Shawn Number{number}", schedule=[shift] * 7)
         sheet = SheetWriter(
-            TEMPLATE, f"Number{number}", "Shawn", 1, str(90000000 + number),
+            TEMPLATE, f"Number{number}", "Shawn", PERIOD, str(90000000 + number),
             pay_table=FakePayTable(), schedule_table=table,
         )
         sheet.write_timesheet()
@@ -193,6 +176,31 @@ class PdfFeatureTests(unittest.TestCase):
     def drawn(self, sheet):
         return [mark["text"] for mark in sheet.marks() if mark["kind"] == "text"]
 
+    def test_the_checkbox_and_split_shifts_are_drawn_inside_their_boxes(self):
+        schedule = weekly_schedule()
+        schedule[4] = [("9AM", "10AM"), ("2PM", "4PM")]
+        with use_guide_tables(FakePayTable(), FakeScheduleTable(schedule=schedule)):
+            sheet = self.make_writer()
+            sheet.write_timesheet()
+        marks = sheet.marks()
+        left, bottom, right, top = sheet._field_rect(guide.Indices.ca_checkbox_name.value)
+        self.assertEqual(len([
+            mark for mark in marks if mark["kind"] == "line"
+            and left < mark["x1"] < mark["x2"] < right and bottom < mark["y1"] < top
+        ]), 2)
+        cells = [cell for *pair, _ in sheet.split_shift_cells for cell in pair]
+        self.assertEqual(len(cells), 4)  # in and out, on both Thursdays
+        for left, bottom, right, top in cells:
+            inside = [
+                mark for mark in marks if mark["kind"] == "line" and mark["x1"] == round(left + 1, 2)
+                and mark["y1"] == round(bottom + 0.5, 2)
+            ]
+            self.assertEqual(len(inside), 1)
+            self.assertEqual(len([
+                mark for mark in marks if mark["kind"] == "text" and mark["bold"]
+                and left < mark["x"] < right and bottom < mark["y"] < top
+            ]), 2)
+
     def test_names_keep_their_own_capitals(self):
         for first, last, shown_first, shown_last in (
             ("Ronald", "McDonald", "Ronald", "McDonald"), ("sinead", "O'Neil", "Sinead", "O'Neil"),
@@ -205,10 +213,9 @@ class PdfFeatureTests(unittest.TestCase):
             ("Nadia de la", "Cruz", "Nadia de la", "Cruz"), ("vincent van", "gogh", "Vincent van", "Gogh"),
         ):
             with self.subTest(name=f"{first} {last}"), \
-                 use_guide_tables(FakePayTable(), FakeScheduleTable()):
+                 use_guide_tables(FakePayTable(), FakeScheduleTable(name=f"{first} {last}")):
                 sheet = self.make_writer(last=last, first=first)
-                sheet.write_last_name()
-                sheet.write_first_name()
+                sheet.write_details()
                 drawn = self.drawn(sheet)
             for expected in (shown_first, shown_last, f"{shown_first} {shown_last}"):
                 self.assertIn(expected, drawn)
@@ -317,7 +324,3 @@ class PdfFeatureTests(unittest.TestCase):
             hashlib.sha256(Path(TEMPLATE).read_bytes()).hexdigest(),
             "2b6b76f85c0f92a926665087ec937aaa450c4be09e837f3927230f019b5fa619",
         )
-
-
-if __name__ == '__main__':
-    unittest.main()

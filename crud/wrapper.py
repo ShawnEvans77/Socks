@@ -1,11 +1,13 @@
 import datetime as dt
 from contextlib import contextmanager
 
+from app import console
+from app.console import BackApp as GoBack, QuitApp
 from src import calendar_view, services
 from src.constants import schedule as schedule_rules
 from src.constants.payroll import DEFAULT_PAY_RATE, FIRST_PAY_PERIOD, LAST_PAY_PERIOD
 from src.utils import places, times
-from src.utils.terminal import Color, color as c, pad
+from src.utils.terminal import Color, color as c, pad, visible_width
 from src.utils.database import (
     DatabaseError,
     NotFoundError,
@@ -22,19 +24,9 @@ from src.utils.database import (
     parse_year,
     normalize_shift_segments,
     read_starter,
-    starter_database_path,
 )
 
 WEEKDAYS = schedule_rules.WEEKDAYS
-
-
-# ─── Control-Flow Exceptions ──────────────────────────────────────────────────
-
-class GoBack(Exception):
-    """Raised when the user types 'b' to cancel the current operation."""
-
-class QuitApp(Exception):
-    """Raised when the user types 'exit()' to quit from any prompt."""
 
 
 def _shifts_text(segments) -> str:
@@ -69,9 +61,7 @@ class Wrapper:
     def create_pay_period(self):
         with self._operation("Pay Period Creation", "CREATE"):
             upcoming = calendar_view.next_period_defaults(
-                self.db.list_pay_periods(),
-                FIRST_PAY_PERIOD, LAST_PAY_PERIOD,
-            )
+                self.db.list_pay_periods())
             start, due, pay = (
                 services.date_from_input(upcoming[key]) if upcoming[key] else ""
                 for key in ("start", "due", "pay")
@@ -160,13 +150,8 @@ class Wrapper:
 
     @staticmethod
     def _fetch_emplid(prompt: str, others) -> str:
-        def parse_unused(raw: str) -> str:
-            emplid = parse_emplid(raw)
-            if any(employee.emplid == emplid for employee in others):
-                raise ValidationError(f"EMPLID {emplid} is already assigned to another employee.")
-            return emplid
-
-        return Wrapper._fetch_parsed(prompt, parse_unused, hint="Required; digits only")
+        return Wrapper._fetch_parsed(
+            prompt, lambda raw: services.unused_emplid(raw, others), hint="Required; digits only")
 
     @staticmethod
     def _prompt_day_schedule(weekday: str) -> list[list[str]]:
@@ -192,59 +177,35 @@ class Wrapper:
 
     # ── READ ──────────────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _table(title: str, headers, rows, widths, side: str = "│") -> None:
+        def line(left: str, join: str, right: str) -> str:
+            return c(f"  {left}" + join.join("─" * (width + 2) for width in widths) + right, Color.DIM)
+
+        def row(cells) -> str:
+            return f"  {side}" + side.join(f" {pad(cell, width)} " for cell, width in zip(cells, widths)) + side
+
+        print()
+        print(c(f"  {title}", Color.BOLD + Color.CYAN))
+        print(line("┌", "┬", "┐"))
+        print(row([c(header, Color.BOLD) for header in headers]))
+        print(line("├", "┼", "┤"))
+        for cells in rows:
+            print(row(cells))
+        print(line("└", "┴", "┘"))
+        print()
+
     def read_pay_period_start_end(self):
-        rows = self.db.list_pay_periods()
-
-        h_period = c(" Period ", Color.BOLD)
-        h_start  = c(" Start Date ", Color.BOLD)
-        h_end    = c(" End Date   ", Color.BOLD)
-        h_due    = c(" Due Date    ", Color.BOLD)
-        h_pay    = c(" Pay Date    ", Color.BOLD)
-
-        border = c("  ┌──────────┬─────────────┬─────────────┬─────────────┬─────────────┐", Color.DIM)
-        mid    = c("  ├──────────┼─────────────┼─────────────┼─────────────┼─────────────┤", Color.DIM)
-        foot   = c("  └──────────┴─────────────┴─────────────┴─────────────┴─────────────┘", Color.DIM)
-        sep    = c("│", Color.DIM)
-
-        print()
-        print(c("  Pay Period Schedule", Color.BOLD + Color.CYAN))
-        print(border)
-        print(
-            f"  {sep}{pad(h_period,10)}{sep}{pad(h_start,13)}{sep}"
-            f"{pad(h_end,13)}{sep}{pad(h_due,13)}{sep}{pad(h_pay,13)}{sep}"
+        self._table(
+            "Pay Period Schedule", ("Period", "Start Date", "End Date", "Due Date", "Pay Date"),
+            [(row.pay_period, row.start_date, row.end_date, row.due_date, row.pay_date)
+             for row in self.db.list_pay_periods()],
+            (8, 11, 11, 11, 11), c("│", Color.DIM),
         )
-        print(mid)
-
-        for row in rows:
-            period_s = f" {int(row.pay_period):<8d}"
-            start_s  = f" {row.start_date:<11}"
-            end_s    = f" {row.end_date:<11}"
-            due_s    = f" {row.due_date:<11}"
-            pay_s    = f" {row.pay_date:<11}"
-            print(f"  {sep}{period_s} {sep}{start_s} {sep}{end_s} {sep}{due_s} {sep}{pay_s} {sep}")
-
-        print(foot)
-        print()
 
     def read_invalid_dates(self):
-        rows = self.db.list_invalid_dates()
-
-        border = c("  ┌─────────────┐", Color.DIM)
-        mid    = c("  ├─────────────┤", Color.DIM)
-        foot   = c("  └─────────────┘", Color.DIM)
-        sep    = c("│", Color.DIM)
-
-        print()
-        print(c("  Invalid Dates", Color.BOLD + Color.CYAN))
-        print(border)
-        print(f"  {sep}{pad(c(' Date', Color.BOLD), 13)}{sep}")
-        print(mid)
-
-        for row in rows:
-            print(f"  {sep} {row:<11} {sep}")
-
-        print(foot)
-        print()
+        rows = [(date,) for date in self.db.list_invalid_dates()]
+        self._table("Invalid Dates", ("Date",), rows, (11,), c("│", Color.DIM))
 
     def read_employee_names_and_emplids(self):
         employees = self.db.list_employees()
@@ -252,46 +213,14 @@ class Wrapper:
             print(c("\n  No employee records.\n", Color.DIM))
             return
 
-        name_width = max(len("Employee"), *(len(employee.name) for employee in employees))
-        id_width = max(
-            len("EMPLID"), *(len(employee.emplid or "NOT SET") for employee in employees)
-        )
-        dept_width = max(len("Department"), *(len(employee.department) for employee in employees))
-        number_width = max(len("Dept #"), *(len(employee.dept_number) for employee in employees))
-        ext_width = max(len("Ext"), *(len(employee.extension) for employee in employees))
-        rate_width = max(len("Rate"), *(len(f"${employee.pay_rate}") for employee in employees))
-        widths = (name_width, id_width, dept_width, number_width, ext_width, rate_width)
-
-        def line(left: str, join: str, right: str) -> str:
-            return f"  {left}" + join.join("─" * (width + 2) for width in widths) + right
-
-        border = line("┌", "┬", "┐")
-        middle = line("├", "┼", "┤")
-        footer = line("└", "┴", "┘")
-
-        print()
-        print(c("  Employees", Color.BOLD + Color.CYAN))
-        print(c(border, Color.DIM))
-        print(
-            f"  │ {pad(c('Employee', Color.BOLD), name_width)} │ "
-            f"{pad(c('EMPLID', Color.BOLD), id_width)} │ "
-            f"{pad(c('Department', Color.BOLD), dept_width)} │ "
-            f"{pad(c('Dept #', Color.BOLD), number_width)} │ "
-            f"{pad(c('Ext', Color.BOLD), ext_width)} │ "
-            f"{pad(c('Rate', Color.BOLD), rate_width)} │"
-        )
-        print(c(middle, Color.DIM))
-        for employee in employees:
-            emplid = employee.emplid or "NOT SET"
-            print(
-                f"  │ {pad(employee.name, name_width)} │ {pad(emplid, id_width)} │ "
-                f"{pad(employee.department, dept_width)} │ "
-                f"{pad(employee.dept_number, number_width)} │ "
-                f"{pad(employee.extension, ext_width)} │ "
-                f"{pad(f'${employee.pay_rate}', rate_width)} │"
-            )
-        print(c(footer, Color.DIM))
-        print()
+        headers = ("Employee", "EMPLID", "Department", "Dept #", "Ext", "Rate")
+        rows = [
+            (employee.name, employee.emplid or "NOT SET", employee.department,
+             employee.dept_number, employee.extension, f"${employee.pay_rate}")
+            for employee in employees
+        ]
+        widths = [max(map(visible_width, column)) for column in zip(headers, *rows)]
+        self._table("Employees", headers, rows, widths)
 
     def read_employee_schedules(self):
         employees = self.db.list_employees()
@@ -439,78 +368,67 @@ class Wrapper:
     def delete_pay_period(self):
         with self._operation("Pay Period Deletion", "DELETE"):
             if Wrapper._confirm("Remove all pay periods fully inside a specific year?"):
-                year = Wrapper.fetch_year("Year to delete")
-                count = self.db.count_pay_periods_in_year(year)
-
-                if count == 0:
-                    self._error(f"No pay periods found fully inside {year}.")
-                    return
-
-                if Wrapper._confirm(
-                    f"Permanently delete {count} pay period(s) fully inside {c(year, Color.YELLOW)}?"
-                ):
-                    self.db.delete_pay_periods_in_year(year)
-                    self._success(f"Deleted {count} pay period(s) fully inside {year}.")
-                else:
-                    self._cancelled()
+                self._delete_year(
+                    "pay period", "fully inside", "fully inside",
+                    lambda year: sum(
+                        p.start_date[-4:] == p.end_date[-4:] == year for p in self.db.list_pay_periods()),
+                    self.db.delete_pay_periods_in_year,
+                )
                 return
 
             saved = self._select_period("Pay period to delete")
             pay_period = saved.pay_period
 
-            if Wrapper._confirm(f"Permanently delete pay period {c(pay_period, Color.YELLOW)}?"):
-                self.db.delete_pay_period(saved.start_date)
-                self._success(f"Pay period {pay_period} deleted.")
-            else:
-                self._cancelled()
+            Wrapper._insist(f"Permanently delete pay period {c(pay_period, Color.YELLOW)}?")
+            self.db.delete_pay_period(saved.start_date)
+            self._success(f"Pay period {pay_period} deleted.")
+
+    def _delete_year(self, thing: str, found: str, removed: str, count_in, delete_in) -> None:
+        year = Wrapper.fetch_year("Year to delete")
+        count = count_in(year)
+        if count == 0:
+            self._error(f"No {thing}s found {found} {year}.")
+            return
+        Wrapper._insist(
+            f"Permanently delete {count} {thing}(s) {removed} {c(year, Color.YELLOW)}?"
+        )
+        delete_in(year)
+        self._success(f"Deleted {count} {thing}(s) {removed} {year}.")
 
     def delete_invalid_date(self):
         with self._operation("Invalid Date Deletion", "DELETE"):
             if Wrapper._confirm("Remove all invalid dates for a specific year?"):
-                year = Wrapper.fetch_year("Year to delete")
-                count = self.db.count_invalid_dates_in_year(year)
-
-                if count == 0:
-                    self._error(f"No invalid dates found for {year}.")
-                    return
-
-                if Wrapper._confirm(
-                    f"Permanently delete {count} invalid date(s) from {c(year, Color.YELLOW)}?"
-                ):
-                    self.db.delete_invalid_dates_in_year(year)
-                    self._success(f"Deleted {count} invalid date(s) from {year}.")
-                else:
-                    self._cancelled()
+                self._delete_year(
+                    "invalid date", "for", "from",
+                    lambda year: sum(date.endswith(year) for date in self.db.list_invalid_dates()),
+                    self.db.delete_invalid_dates_in_year,
+                )
                 return
 
             date_str = Wrapper.fetch_date("Invalid date to delete")
 
-            if Wrapper._confirm(f"Permanently delete invalid date {c(date_str, Color.YELLOW)}?"):
-                self.db.delete_invalid_date(date_str)
-                self._success(f"Invalid date {date_str} deleted.")
-            else:
-                self._cancelled()
+            Wrapper._insist(f"Permanently delete invalid date {c(date_str, Color.YELLOW)}?")
+            self.db.delete_invalid_date(date_str)
+            self._success(f"Invalid date {date_str} deleted.")
 
     def delete_employee(self):
         with self._operation("Employee Deletion", "DELETE"):
             employee, _ = self._select_employee()
-            if Wrapper._confirm(f"Permanently delete {c(employee.name, Color.YELLOW)}?"):
-                self.db.delete_employee(employee.name)
-                self._success(f"{employee.name} deleted.")
-            else:
-                self._cancelled()
+            Wrapper._insist(f"Permanently delete {c(employee.name, Color.YELLOW)}?")
+            self.db.delete_employee(employee.name)
+            self._success(f"{employee.name} deleted.")
 
     # ── RESTORE ───────────────────────────────────────────────────────────────
 
     def restore_pay_periods(self):
-        backup = read_starter(starter_database_path(), SocksDatabase.list_pay_periods)
+        backup = read_starter(places.starter_database(), SocksDatabase.list_pay_periods)
         self._restore(
             "Pay Period", self.db.missing_pay_periods(backup), self.db.restore_pay_periods,
             lambda row: f"#{row.pay_period}  {row.start_date} to {row.end_date}",
         )
 
     def restore_invalid_dates(self):
-        backup = read_starter(starter_database_path(), SocksDatabase.list_invalid_dates)
+        backup = read_starter(places.starter_database(), SocksDatabase.list_invalid_dates)
         self._restore(
             "Invalid Date", self.db.missing_invalid_dates(backup),
             self.db.restore_invalid_dates, str,
@@ -524,10 +442,8 @@ class Wrapper:
                 return
             for row in missing:
                 print(f"    {describe(row)}")
-            if Wrapper._confirm(f"Restore {len(missing)} missing {thing.lower()}(s)?"):
-                self._success(f"Restored {len(restore(missing))} {thing.lower()}(s).")
-            else:
-                self._cancelled()
+            Wrapper._insist(f"Restore {len(missing)} missing {thing.lower()}(s)?")
+            self._success(f"Restored {len(restore(missing))} {thing.lower()}(s).")
 
     # ── TIMESHEETS ────────────────────────────────────────────────────────────
 
@@ -556,9 +472,7 @@ class Wrapper:
                     break
                 self._warn("Enter one of the numbers listed above.")
             path, _ = files[int(raw) - 1]
-            if not Wrapper._confirm(f"Permanently delete {c(path.name, Color.YELLOW)}?"):
-                self._cancelled()
-                return
+            Wrapper._insist(f"Permanently delete {c(path.name, Color.YELLOW)}?")
             try:
                 path.unlink()
             except OSError:
@@ -580,26 +494,22 @@ class Wrapper:
 
     @staticmethod
     def fetch_period(prompt: str, default: str = "") -> str:
-        """Prompt for a pay period's number."""
         return Wrapper._fetch_parsed(
             prompt, parse_pay_period, default, hint=f"{FIRST_PAY_PERIOD}–{LAST_PAY_PERIOD}"
         )
 
     @staticmethod
     def fetch_date(prompt: str, default: str = "") -> str:
-        """Prompt for a date in MM/DD/YYYY format."""
         return Wrapper._fetch_parsed(prompt, parse_date, default, hint="MM/DD/YYYY")
 
     @staticmethod
     def fetch_pay_rate(prompt: str, default: str = "") -> str:
-        """Prompt for an hourly pay rate such as 19.12."""
         return Wrapper._fetch_parsed(
             prompt, parse_pay_rate, default, hint="Dollars per hour, such as 19.12"
         )
 
     @staticmethod
     def fetch_year(prompt: str) -> str:
-        """Prompt for a four-digit year."""
         return Wrapper._fetch_parsed(prompt, parse_year, hint="YYYY")
 
     @staticmethod
@@ -659,21 +569,19 @@ class Wrapper:
             Wrapper._warn("Please enter y or n.")
 
     @staticmethod
+    def _insist(message: str) -> None:
+        """Confirm, or cancel the whole operation."""
+        if not Wrapper._confirm(message):
+            raise GoBack
+
+    @staticmethod
     def _prompt(label: str, hint: str = "", default: str = "") -> str:
         """Render a styled input prompt. Enter alone gives the default, if there is one.
 
         Raises GoBack for 'b' and QuitApp for 'exit()'."""
         if default:
             hint = "; ".join(part for part in (hint, f"Enter for {default}") if part)
-        if hint:
-            print(c(f"  ({hint})", Color.DIM))
-        raw = input(c(f"  ▶ {label}: ", Color.CYAN)).strip()
-        if raw.casefold() == "exit()":
-            raise QuitApp
-        answer = raw or default
-        if answer.casefold() == "b":
-            raise GoBack
-        return answer
+        return console.prompt(label, hint) or default
 
     # ─── Display Helpers ──────────────────────────────────────────────────────
 

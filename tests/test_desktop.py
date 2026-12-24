@@ -183,7 +183,3 @@ class WindowTests(TempFolder):
         self.assertNotEqual(first.url, second.url)
         first._socket.close()
         second._socket.close()
-
-
-if __name__ == "__main__":
-    unittest.main()

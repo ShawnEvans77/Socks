@@ -122,7 +122,6 @@
   }
 
   .tile-state {
-    position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
@@ -190,7 +189,6 @@
 
   .box.time {
     flex: 1;
-    width: 0;
   }
 
   .box.time .prefix {
@@ -350,7 +348,6 @@
     content: attr(data-label);
     display: block;
     color: var(--ink-2);
-    font-size: 1rem;
   }
 }
 

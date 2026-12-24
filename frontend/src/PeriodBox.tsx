@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Period, PeriodChoice } from './api'
-import { matching } from './period'
+import { matching, plainNumber } from './period'
 import { focusFirstError, Icon } from './ui'
 
 interface Props {
@@ -27,7 +27,7 @@ export function PeriodBox({ choices, first, onPick }: Props) {
   const list = useRef<HTMLUListElement>(null)
 
   const shown = typed ? matching(text, sorted) : sorted
-  const exact = shown.filter((choice) => String(choice.number) === text.trim().replace(/^#/, ''))
+  const exact = shown.filter((choice) => String(choice.number) === plainNumber(text))
   // Never guess between several: two years can have the same number.
   const only = exact.length ? exact : typed ? shown : []
   const chosen = arrowed ?? (only.length === 1 ? only[0]!.start : null)

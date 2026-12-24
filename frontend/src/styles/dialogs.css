@@ -165,7 +165,6 @@ body:has(.dock) .toasts {
 }
 
 .print-as label {
-  display: block;
   overflow: hidden;
   border: 2px solid var(--line);
   border-radius: var(--round);

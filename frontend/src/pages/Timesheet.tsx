@@ -78,7 +78,6 @@ function Questions({ sheet, period }: { sheet: Sheet; period: Period }) {
   const step = asksEmplid && (!draft.emplid || asked === 'emplid') ? 'emplid' : asked === 'days' ? 'days' : 'change'
 
   async function send(changes: 'none' | 'some') {
-    if (busy) return
     setBusy(true)
     setRefused({})
     try {
@@ -93,7 +92,7 @@ function Questions({ sheet, period }: { sheet: Sheet; period: Period }) {
       })
       if (here.current) navigate('/timesheet/done', { state: made })
     } catch (problem) {
-      const body = (problem as ApiError).body ?? { error: String(problem) }
+      const body = (problem as ApiError).body
       setRefused(body)
       setBusy(false)
       if (body.emplidError) navigate(url('emplid'))

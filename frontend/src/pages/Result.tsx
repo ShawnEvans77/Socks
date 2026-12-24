@@ -7,10 +7,8 @@ import { Icon } from '../ui'
 export function ResultPage() {
   // The browser keeps this through a refresh. Without it there is nothing to show.
   const made = useLocation().state as Made | null
-  // A result kept from before the preview was drawn here has no marks.
-  if (!made?.marks) return <Navigate to="/start" replace />
-  const { employee, period, total, weeks, file, version, payday, marks } = made
-  const pdf = pdfUrl(file, version)
+  if (!made) return <Navigate to="/start" replace />
+  const { employee, period, total, weeks, file, payday, marks } = made
   const again = new URLSearchParams({ employee, period: period.start, step: 'days' })
 
   return (
@@ -35,7 +33,7 @@ export function ResultPage() {
 
         <p className="actions">
           <a className="btn go" href={downloadUrl(file)} download><Icon name="download" />Download PDF</a>
-          <a className="btn" href={pdf} target="_blank" rel="noopener">Open PDF</a>
+          <a className="btn" href={pdfUrl(file)} target="_blank" rel="noopener">Open PDF</a>
         </p>
         <p className="links">
           <Link className="link" to={`/timesheet?${again}`}>Change something</Link>

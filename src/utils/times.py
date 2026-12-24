@@ -59,16 +59,12 @@ def read_time(text: str) -> ReadTime | None:
 
 
 def read_shift(start_text: str, end_text: str) -> tuple[str, str]:
-    """Turn two typed times into stored ones: "9" and "5" into "9AM" and "5PM".
+    """Turn two times read_time can read into stored ones: "9" and "5" into "9AM" and "5PM".
 
     A start from 7 to 11 is in the morning. The end is the first match after it.
     """
 
     start, end = read_time(start_text), read_time(end_text)
-    if start is None:
-        raise ValueError(not_a_time(start_text, "Start time"))
-    if end is None:
-        raise ValueError(not_a_time(end_text, "End time"))
     begin, finish = start.minutes, end.minutes
     if not start.sure and (start.hour < 7 or start.hour == 12):
         # "6" to "2 PM" only works as a morning start.

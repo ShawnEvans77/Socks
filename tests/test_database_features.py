@@ -122,8 +122,7 @@ class DatabaseFeatureTests(unittest.TestCase):
                 CREATE TABLE payroll_schedule(
                     pay_period TEXT, start_date TEXT, end_date TEXT, due_date TEXT, pay_date TEXT);
                 INSERT INTO payroll_schedule VALUES
-                    ('2', '2026-04-19', '2026-05-02', '', ''), ('1', '04/05/2026', '04/18/2026', '', ''),
-                    ('1', '04/05/2026', '04/18/2026', '', '');
+                    ('2', '04/19/2026', '05/02/2026', '', ''), ('1', '04/05/2026', '04/18/2026', '', '');
             """)
         finally:
             con.close()
@@ -149,7 +148,32 @@ class DatabaseFeatureTests(unittest.TestCase):
 
         with patch("src.objects.schedule_table.SocksDatabase", return_value=self.db):
             table = ScheduleTable()
-        self.assertEqual(table.get_pay_rate("SHAWN EVANS"), "22.75")
+        self.assertEqual(table.employee("SHAWN EVANS").pay_rate, "22.75")
+
+    def test_file_names(self):
+        for name, file_name in (
+            ("Mary O'Brien", "Mary_OBrien"), ("mary OBRIEN", "Mary_OBRIEN_2"),
+            ("Mary OBrien 2", "Mary_OBrien_2_2"), ("Mary O.Brien", "Mary_OBrien_3"),
+            ("../Mary  Ann McDonald", "Mary_Ann_McDonald"), ("!!!", "Employee"),
+        ):
+            self.db.create_employee(name, weekly_schedule())
+            self.assertEqual(self.db.list_employees()[-1].file_name, file_name)
+
+    def test_opening_an_older_database_names_the_files_once(self):
+        with self.db.connection() as con:
+            con.execute("INSERT INTO employees(name) VALUES('Mary O''Brien'), ('Mary OBrien')")
+            con.execute("ALTER TABLE employees DROP COLUMN file_name")
+        self.db.ensure_schema()
+        self.db.delete_employee("Mary O'Brien")
+        self.db.ensure_schema()
+        self.assertEqual([e.file_name for e in self.db.list_employees()], ["Mary_OBrien_2"])
+
+    def test_version_1_1_opening_it_does_not_reset_the_dept_number(self):
+        self.db.create_employee("Ada Lovelace", weekly_schedule(), dept_number="700-12")
+        with self.db.connection() as con:
+            con.execute("ALTER TABLE employees ADD COLUMN budget TEXT NOT NULL DEFAULT '54'")
+        self.db.ensure_schema()
+        self.assertEqual(self.db.list_employees()[0].dept_number, "700-12")
 
     def test_a_comma_in_a_pay_rate_is_only_for_thousands(self):
         for typed in ("9,50", "19,12", "$9,50", "1,00", "19.12,", ",50", "1,0000", "10,00.50"):
@@ -183,7 +207,7 @@ class DatabaseFeatureTests(unittest.TestCase):
         self.change("shawn evans")
         week = ((("9AM", "5PM"),), *[()] * 6)
         self.assertEqual(self.db.list_employees(), [
-            Employee("Shawn King", "90000005", week, "25.50", "Bio Lab", "700-60", "1234", "King"), ada])
+            Employee("Shawn King", "90000005", week, "25.50", "Bio Lab", "700-60", "1234", "King", "Shawn_King"), ada])
 
     def names(self, db=None):
         return [(e.name, e.first, e.last) for e in (db or self.db).list_employees()]
@@ -324,10 +348,10 @@ class DatabaseFeatureTests(unittest.TestCase):
 
         self.assertTrue(table.has_name(" Shawn Evans "))
         self.assertEqual(table.get_emplid("shawn evans"), "90000001")
-        self.assertEqual(table.get_dept_number("shawn evans"), "885-54")
+        self.assertEqual(table.employee("shawn evans").dept_number, "885-54")
         self.assertEqual(
             table.get("shawn evans")[4],
-            [("12PM", "2PM"), ("2:15PM", "3:15PM")],
+            (("12PM", "2PM"), ("2:15PM", "3:15PM")),
         )
 
     def test_invalid_split_intervals_are_rejected_without_changing_saved_schedule(self):
@@ -358,39 +382,3 @@ class DatabaseFeatureTests(unittest.TestCase):
         with self.assertRaises(DuplicateError):
             self.db.set_employee_emplid("Shawn Evans", "76543210")
         self.assertEqual(self.db.set_employee_emplid("Shawn Evans", "90000001"), "90000001")
-
-    def test_legacy_weekly_schedule_migrates_to_segment_table(self):
-        legacy_path = str(Path(self.tmp.name) / "legacy.db")
-        con = sqlite3.connect(legacy_path)
-        try:
-            con.execute(
-                "CREATE TABLE employees(employee_id INTEGER PRIMARY KEY, name TEXT, emplid TEXT)"
-            )
-            con.execute("INSERT INTO employees VALUES(1, 'Shawn Evans', '90000001')")
-            con.execute(
-                "CREATE TABLE employee_schedule(employee_id INTEGER, weekday INTEGER, "
-                "start_time TEXT, end_time TEXT)"
-            )
-            con.execute(
-                "INSERT INTO employee_schedule VALUES(1, 4, '12PM', '3:15PM')"
-            )
-            con.commit()
-        finally:
-            con.close()
-
-        legacy_db = SocksDatabase(legacy_path)
-        legacy_db.ensure_schema()
-
-        employee = legacy_db.list_employees()[0]
-        self.assertEqual(employee.emplid, "90000001")
-        self.assertEqual(employee.dept_number, "885-54")
-        self.assertEqual(employee.schedule[4], (("12PM", "3:15PM"),))
-        with legacy_db.connection() as con:
-            self.assertIsNone(
-                con.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_schedule'"
-                ).fetchone()
-            )
-
-if __name__ == '__main__':
-    unittest.main()
