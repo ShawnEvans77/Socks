@@ -14,14 +14,15 @@ From 1.4.0 on, Socks shows a gold **update** button when a new version is out. P
 
 From an older version, download the new SocksSetup.exe and open it. Your employees, pay periods and timesheets stay. Then open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add the new dates.
 
-## What's new in 1.9.0
+If you added someone with a two-word last name, such as Garcia Lopez, before 1.9.0, open **employees**, fix their two name boxes and save.
 
-- Last names with two words, such as Garcia Lopez, print in the right boxes. If you already added someone with one, open **employees**, fix the two name boxes and save.
-- Names print the way you type them, such as JP or Smith III. Letters such as those in Nguyễn and Łukasz print too, and long names fit on the line.
-- Pay period numbers can come back every year, so **Restore** brings in all the new ones. Two pay periods can't cover the same dates.
-- People with almost the same name, such as Mary O'Brien and Mary OBrien, keep their own timesheets.
-- If an update can't be downloaded, Settings says why. A copy from Socks.zip opens the download page instead.
-- In Socks Command Line, `b` at the first question goes back to the start menu.
+## What's new in 2.0.0
+
+- Adding or editing an employee tells you right away when something is wrong, such as letters in an EMPLID or a name too long for the timesheet. You see it while you type, under the box it is about.
+- Names, EMPLIDs, departments, department numbers and extensions can only be as long as what reads well on the PDF. Longer names you already saved can stay.
+- The page that asks for a missing EMPLID checks it the same way, and so does Socks Command Line.
+- If a saved name is too long to print, the message says so in plain words.
+- On narrow screens, buttons such as **Save** no longer break in the middle of a word.
 
 ## Good to know
 

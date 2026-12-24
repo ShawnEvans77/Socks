@@ -29,7 +29,9 @@ class EmployeeScheduleCrudTests(unittest.TestCase):
         wrapper.db = self.db
         inputs = [
             "JAMIE", "RIVERA",              # Case-insensitive duplicate name.
+            "T" * 31, "Ng",                 # Too long for the PDF.
             "Taylor", "Ng", "11111111",    # Duplicate EMPLID.
+            "9" * 21,                         # Also too long.
             "90000001",
             "0", "$20.5",                     # Rejected rate, then a valid one.
             "Math", "abc", "700-12", "",      # Rejected number, then Enter for the extension.

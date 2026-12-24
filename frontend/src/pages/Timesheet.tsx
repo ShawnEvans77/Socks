@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { hoursOf, loadDraft, lookOf, saveDraft, type Answer, type Draft } from '../answers'
 import { ApiError, fromIso, post, useData, type Day, type Made, type Period, type Refusal, type Sheet } from '../api'
 import { DayTile, Hours, isReady, sameHours, sameLabel } from '../days'
+import { detailProblem } from '../details'
 import { preloadPaper } from '../Paper'
 import { PeriodBox } from '../PeriodBox'
 import { HangingSock } from '../Sock'
@@ -157,6 +158,7 @@ function Questions({ sheet, period }: { sheet: Sheet; period: Period }) {
 function AskEmplid({ start, refusal, onDone }: { start: string; refusal?: string; onDone: (emplid: string) => void }) {
   const [text, setText] = useState(start)
   const [error, setError] = useState(refusal)
+  const problem = detailProblem('emplid', text)
   return (
     <>
       <h1 className="display"><label htmlFor="emplid">What's your EMPLID?</label></h1>
@@ -165,11 +167,12 @@ function AskEmplid({ start, refusal, onDone }: { start: string; refusal?: string
         onSubmit={(event) => {
           event.preventDefault()
           const typed = text.trim()
-          if (/^\d+$/.test(typed)) onDone(typed)
-          else { setError(typed ? 'Use numbers only.' : 'Type your EMPLID.'); focusFirstError() }
+          if (typed && !problem) return onDone(typed)
+          if (!typed) setError('Type your EMPLID.')
+          focusFirstError()
         }}
       >
-        <Field id="emplid" value={text} numeric autoFocus error={error} onChange={(value) => { setText(value); setError('') }} />
+        <Field id="emplid" value={text} numeric autoFocus error={problem || error} onChange={(value) => { setText(value); setError('') }} />
         <button className="btn go" type="submit">Continue <Icon name="arrow" /></button>
       </form>
       <BackLink to="/start" />

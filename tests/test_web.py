@@ -585,6 +585,51 @@ class WebAppTests(unittest.TestCase):
             self.post("/api/employees/add", self.person(schedule=rows), 400)
         self.assertEqual(len(self.db.list_employees()), 1)
 
+    def test_details_too_long_for_the_pdf_are_refused(self):
+        for field, text, message in (
+            ("first", "x" * 31, "The first name can't be longer than 30 letters."),
+            ("last", "x" * 31, "The last name can't be longer than 30 letters."),
+            ("emplid", "1" * 21, "EMPLID can't be longer than 20 digits."),
+            ("department", "x" * 41, "The department can't be longer than 40 letters."),
+            ("deptNumber", "1" * 16, "Dept number can't be longer than 15 digits."),
+            ("extension", "1" * 16, "Extension can't be longer than 15 digits."),
+        ):
+            for url, who in (("add", {}), ("edit", {"name": "Shawn Evans"})):
+                with self.subTest(field=field, url=url):
+                    body = {**self.person(**{field: text}), **who}
+                    errors = self.post(f"/api/employees/{url}", body, 422)["errors"]
+                    self.assertEqual(errors, {field: message})
+        self.assertEqual([employee.name for employee in self.db.list_employees()], ["Shawn Evans"])
+
+    def test_the_longest_details_allowed_fit_on_the_pdf(self):
+        # W is the widest letter, so any real name has room to spare. The small one keeps
+        # the capitals as typed.
+        first = last = "W" * 29 + "w"
+        self.post("/api/employees/add", self.person(
+            first=first, last=last, emplid="8" * 20, payRate="999",
+            department="Department of Biology and Earth Sciences", deptNumber="8" * 15, extension="8" * 15))
+        marks = self.make(employee=f"{first} {last}")["marks"]
+        printed = {mark["text"]: mark for mark in marks if mark["kind"] == "text"}
+        for text in (first, last, f"{first} {last}", "8" * 20, "8" * 15, "$999.00",
+                     "Department of Biology and Earth Sciences"):
+            self.assertIn(text, printed)
+
+    def test_a_longer_name_saved_before_there_was_a_limit_can_stay(self):
+        first = "Maria de los Angeles Guadalupe Esperanza"
+        self.db.create_employee(f"{first} Lopez", weekly(), "90000009")
+        body = {**self.person(first=first, last="Lopez", emplid="90000009"), "name": f"{first} Lopez"}
+        self.post("/api/employees/edit", {**body, "payRate": "30"})
+        self.assertEqual(self.employee(f"{first} Lopez".casefold()).pay_rate, "30.00")
+        errors = self.post("/api/employees/edit", {**body, "first": f"{first} Ana"}, 422)["errors"]
+        self.assertEqual(list(errors), ["first"])
+
+    def test_a_saved_name_too_long_to_print_says_so_in_words(self):
+        name = f"{'x' * 200} Evans"
+        self.db.create_employee(name, weekly(), "90000009")
+        error = self.make(employee=name, status=500)["error"]
+        self.assertEqual(
+            error, f"Couldn't make the timesheet. “X{'x' * 28}…” is too long to fit on the timesheet.")
+
     def test_edit_employee(self):
         rows = [services.shift_fields(day) for day in self.employee().schedule]
         rows[1], rows[5] = ["", "", "", ""], ["10 AM", "2 PM", "", ""]

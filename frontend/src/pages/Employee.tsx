@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError, post, useData, WEEKDAYS, type Employee, type Employees, type Refusal } from '../api'
 import { DayTile, Hours, isBlank, sameHours, sameLabel } from '../days'
+import { detailProblem, type Detail } from '../details'
 import { Sock } from '../Sock'
 import { addHours, NO_TIMES, readDay, type Times } from '../time'
 import { Field, focusFirstError, Icon, Loading, Rolling, Trouble, useTalk } from '../ui'
@@ -18,14 +19,12 @@ export function EmployeePage() {
   return <Form employee={employee} {...data} />
 }
 
-type Key = 'first' | 'last' | 'emplid' | 'payRate' | 'department' | 'deptNumber' | 'extension'
-
 function Form({ employee, defaults }: Employees & { employee?: Employee }) {
   const navigate = useNavigate()
   // The welcome sends the first person here, and they go on to start after.
   const after = useSearchParams()[0].get('then') === 'start' ? '/start' : '/employees'
   const { say, confirm } = useTalk()
-  const [values, setValues] = useState<Record<Key, string>>({
+  const [values, setValues] = useState<Record<Detail, string>>({
     first: employee?.first ?? '',
     last: employee?.last ?? '',
     emplid: employee?.emplid ?? '',
@@ -55,9 +54,12 @@ function Form({ employee, defaults }: Employees & { employee?: Employee }) {
     setDay(n, { picked: !days[n]!.picked })
   }
 
-  const field = (key: Key, label: string, extra: Partial<Parameters<typeof Field>[0]> = {}) => (
+  // Checked as it is typed. What was saved before there were limits can stay.
+  const problemWith = (key: Detail) => (values[key] === employee?.[key] ? '' : detailProblem(key, values[key]))
+
+  const field = (key: Detail, label: string, extra: Partial<Parameters<typeof Field>[0]> = {}) => (
     <Field
-      label={label} value={values[key]} error={errors.errors?.[key]} {...extra}
+      label={label} value={values[key]} error={problemWith(key) || errors.errors?.[key]} {...extra}
       onChange={(value) => {
         setValues({ ...values, [key]: value })
         if (errors.errors?.[key]) setErrors({ ...errors, errors: { ...errors.errors, [key]: '' } })
@@ -71,7 +73,8 @@ function Form({ employee, defaults }: Employees & { employee?: Employee }) {
     if ((!employee || employee.first) && !values.first.trim()) missing.first = 'Type a first name.'
     if (!values.last.trim()) missing.last = 'Type a last name.'
     if ((!employee || employee.emplid) && !values.emplid.trim()) missing.emplid = 'Type the EMPLID.'
-    if (Object.keys(missing).length || ready.length < picked.length) {
+    const wrong = (Object.keys(values) as Detail[]).some(problemWith)
+    if (wrong || Object.keys(missing).length || ready.length < picked.length) {
       setErrors({ errors: missing })
       focusFirstError()
       return

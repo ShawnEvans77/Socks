@@ -267,7 +267,8 @@ class SheetWriter:
             while font_size > 5 and pdfmetrics.stringWidth(text, font, font_size) > available_width:
                 font_size -= 0.25
             if pdfmetrics.stringWidth(text, font, font_size) > available_width:
-                raise ValueError(f"Text does not fit in PDF field {widget.get('/T')}.")
+                shown = f"{text[:29]}…" if len(text) > 30 else text
+                raise ValueError(f"“{shown}” is too long to fit on the timesheet.")
 
             # Helvetica's height for every font, so all the text lines up.
             ascent, descent = pdfmetrics.getAscentDescent("Helvetica", font_size)

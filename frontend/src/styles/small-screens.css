@@ -274,6 +274,10 @@
     gap: 16px;
   }
 
+  .employee-head .title {
+    -webkit-line-clamp: 4;
+  }
+
   .total strong {
     font-size: 5rem;
   }

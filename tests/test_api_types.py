@@ -14,6 +14,7 @@ from unittest.mock import patch
 # Imported first so the app's shared tables never touch the real database.
 from tests.support import SocksDatabase, ValidationError, weekly_schedule
 
+from src.constants import payroll
 from src.utils import places
 from web.app import create_app
 
@@ -155,6 +156,12 @@ class ApiTypesTests(unittest.TestCase):
         for kind in sorted(self.types.interfaces):
             for key in self.types.fields(kind):
                 self.assertIn((kind, key), self.types.seen, f"no answer had {kind}.{key}")
+
+    def test_details_ts_has_the_same_limits_as_the_server(self):
+        text = (SOURCE / "details.ts").read_text(encoding="utf-8")
+        limits = {name: int(most) for name, most in re.findall(r"^const (MAX_\w+) = (\d+)", text, re.M)}
+        self.assertEqual(
+            limits, {name: most for name, most in vars(payroll).items() if name.startswith("MAX_")})
 
 
 if __name__ == "__main__":

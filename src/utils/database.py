@@ -5,6 +5,11 @@ from ..constants.payroll import (
     DEFAULT_PAY_RATE,
     FIRST_PAY_PERIOD,
     LAST_PAY_PERIOD,
+    MAX_DEPARTMENT,
+    MAX_DEPT_NUMBER,
+    MAX_EMPLID,
+    MAX_EXTENSION,
+    MAX_NAME,
     MAX_PAY_RATE,
 )
 from ..constants.schedule import WEEKDAYS, weekday_index
@@ -179,10 +184,27 @@ def _whole_name(name: str, last: str | None) -> tuple[str, str]:
     return name, _last_name(name, last)
 
 
+def _check_length(text: str, most: int, label: str, unit: str = "letters") -> None:
+    if len(text) > most:
+        raise ValidationError(f"{label} can't be longer than {most} {unit}.")
+
+
+def parse_name(value: str, which: str) -> str:
+    """A "first" or "last" name, for someone new or a name being changed. Saved ones are
+    never checked, so an older, longer one can stay."""
+
+    name = " ".join(value.split())
+    if not name:
+        raise ValidationError(f"Type a {which} name.")
+    _check_length(name, MAX_NAME, f"The {which} name")
+    return name
+
+
 def parse_emplid(value: str) -> str:
     value = value.strip()
     if not value or not (value.isascii() and value.isdigit()):
         raise ValidationError("EMPLID is required and must contain digits only.")
+    _check_length(value, MAX_EMPLID, "EMPLID", "digits")
     return value
 
 
@@ -192,24 +214,24 @@ def parse_department(value: str) -> str:
     name = " ".join(str(value).split())
     if not name:
         raise ValidationError("Type the department.")
-    if len(name) > 40:
-        raise ValidationError("The department can't be longer than 40 characters.")
+    _check_length(name, MAX_DEPARTMENT, "The department")
     return name
 
 
-def _parse_digits_and_dashes(value: str, label: str, example: str) -> str:
+def _parse_digits_and_dashes(value: str, label: str, example: str, most: int) -> str:
     raw = str(value).strip()
-    if not re.fullmatch(r"[0-9]+(-[0-9]+)*", raw) or len(raw) > 15:
+    if not re.fullmatch(r"[0-9]+(-[0-9]+)*", raw):
         raise ValidationError(f"{label} must be a number, such as {example}.")
+    _check_length(raw, most, label, "digits")
     return raw
 
 
 def parse_dept_number(value: str) -> str:
-    return _parse_digits_and_dashes(value, "Dept number", DEFAULT_DEPT_NUMBER)
+    return _parse_digits_and_dashes(value, "Dept number", DEFAULT_DEPT_NUMBER, MAX_DEPT_NUMBER)
 
 
 def parse_extension(value: str) -> str:
-    return _parse_digits_and_dashes(value, "Extension", DEFAULT_EXTENSION)
+    return _parse_digits_and_dashes(value, "Extension", DEFAULT_EXTENSION, MAX_EXTENSION)
 
 
 def parse_pay_rate(value: str | int | float | Decimal) -> str:

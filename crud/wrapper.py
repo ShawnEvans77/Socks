@@ -15,6 +15,7 @@ from src.utils.database import (
     parse_department,
     parse_dept_number,
     parse_extension,
+    parse_name,
     parse_pay_rate,
     parse_emplid,
     parse_pay_period,
@@ -145,8 +146,13 @@ class Wrapper:
             if not first.strip() or not last.strip():
                 self._warn("Enter both a first and last name.")
                 continue
+            try:
+                first, last = parse_name(first, "first"), parse_name(last, "last")
+            except ValidationError as exc:
+                self._warn(str(exc))
+                continue
 
-            name = " ".join(f"{first.strip()} {last.strip()}".split())
+            name = f"{first} {last}"
             if services.find_employee(others, name):
                 self._warn(f"An employee named {name} already exists.")
                 continue

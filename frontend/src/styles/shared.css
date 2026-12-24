@@ -102,6 +102,7 @@
   box-shadow: 0 4px 0 var(--ledge);
   font-weight: 650;
   text-decoration: none;
+  overflow-wrap: break-word;
   transition: translate 120ms, box-shadow 120ms, background-color 160ms;
 }
 

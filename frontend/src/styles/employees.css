@@ -85,6 +85,15 @@
   gap: 24px;
 }
 
+/* A name far too long gets its message under the field, not a page of heading. */
+.employee-head .title {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .badge.is-big {
   width: 136px;
   height: 136px;

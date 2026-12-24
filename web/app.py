@@ -31,6 +31,7 @@ from src.utils.database import (
     parse_dept_number,
     parse_emplid,
     parse_extension,
+    parse_name,
     parse_pay_period,
     parse_pay_rate,
     parse_year,
@@ -519,10 +520,11 @@ def create_app(
         name = f"{first} {last}".strip()
         if employee is not None and (first, last) == (employee.first, employee.last):
             return name, last  # unchanged, even if it was saved as a single word
-        if not first:
-            errors["first"] = "Type a first name."
-        if not last:
-            errors["last"] = "Type a last name."
+        for which, text in (("first", first), ("last", last)):
+            try:
+                parse_name(text, which)
+            except ValidationError as exc:
+                errors[which] = str(exc)
         if first and last and services.find_employee(everyone, name) not in (None, employee):
             errors["first"] = f"{name} already exists."
         return name, last
