@@ -12,7 +12,7 @@ from tests.support import SocksDatabase
 
 from app import menu
 from src.constants import filenames
-from src.utils import updates
+from src.utils import places, updates
 from web.app import create_app
 
 TEMPLATE_PDF = Path(filenames.asset_folder) / filenames.pdf_input_folder / filenames.starting_pdf
@@ -171,9 +171,18 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(menu._update())
         self.ask(answer())
         with patch.object(updates, "download", return_value=Path("SocksSetup.exe")), \
+                patch.object(places, "INSTALLED", True), \
                 patch.object(updates, "start_installer") as start, patch("builtins.print"):
             self.assertTrue(menu._update())
         start.assert_called_once_with(Path("SocksSetup.exe"), reopen="cmd")
+
+    def test_an_unzipped_copy_opens_the_download_page_instead(self):
+        self.ask(answer())
+        with patch.object(updates, "download") as download, patch("builtins.print"), \
+                patch.object(menu.webbrowser, "open") as opened:
+            self.assertFalse(menu._update())
+        download.assert_not_called()
+        opened.assert_called_once_with("https://github.com/ShawnEvans77/Socks/releases/tag/v9.0.0")
 
     def test_the_first_menu_already_offers_the_update(self):
         def slow(*_):
@@ -204,6 +213,7 @@ class UpdateTests(unittest.TestCase):
     def test_the_menu_keeps_going_when_the_download_fails(self):
         self.ask(answer())
         with patch.object(updates, "download", side_effect=updates.UpdateError("No.")), \
+                patch.object(places, "INSTALLED", True), \
                 patch.object(updates, "start_installer") as start, patch("builtins.print"):
             self.assertFalse(menu._update())
         start.assert_not_called()
@@ -253,6 +263,7 @@ class UpdateRouteTests(unittest.TestCase):
         self.assertEqual(body["current"], "1.0.0")
         self.assertEqual(body["latest"], "9.0.0")
         self.assertTrue(body["page"].endswith("/v9.0.0"))
+        self.assertFalse(body["installs"])  # only a copy the installer made can
 
 
 if __name__ == "__main__":

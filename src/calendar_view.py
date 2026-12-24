@@ -37,24 +37,16 @@ def date_range(start: dt.date, end: dt.date, this_year: int) -> str:
 # Pay periods
 
 def next_period_defaults(periods, first: int, last: int) -> dict[str, str]:
-    """Prefill for the add form: next free number, start the day after the latest
-    period ends, and due and pay dates at the same offsets the latest one used."""
-    values = {"period": "", "start": "", "due": "", "pay": ""}
-    used = {int(p.pay_period) for p in periods}
+    """Prefill for the add form: the number after the latest period's, start the day after
+    it ends, and due and pay dates at the same offsets it used."""
+    values = {"number": str(first), "start": "", "due": "", "pay": ""}
     dated = [(to_date(p.end_date), p) for p in periods]
     dated = [(end, p) for end, p in dated if end is not None]
     latest = max(dated, key=lambda pair: pair[0])[1] if dated else None
 
-    candidate = first
     if latest is not None:
-        candidate = int(latest.pay_period) + 1
-        if candidate > last:
-            candidate = first
-    if candidate in used:
-        candidate = next((n for n in range(first, last + 1) if n not in used), None)
-    values["period"] = "" if candidate is None else str(candidate)
-
-    if latest is not None:
+        number = int(latest.pay_period) + 1
+        values["number"] = str(first if number > last else number)
         start = to_date(latest.start_date)
         end = to_date(latest.end_date)
         new_start = end + dt.timedelta(days=1)
@@ -66,7 +58,7 @@ def next_period_defaults(periods, first: int, last: int) -> dict[str, str]:
     return values
 
 
-def period_rows(periods, current: int | None) -> list[dict]:
+def period_rows(periods, current: str | None) -> list[dict]:
     """Pay periods for the list and its edit form, oldest first."""
     rows = []
     for period in periods:
@@ -77,7 +69,7 @@ def period_rows(periods, current: int | None) -> list[dict]:
         rows.append({
             "number": period.pay_period,
             "end": end.isoformat(),
-            "isCurrent": current is not None and int(period.pay_period) == current,
+            "isCurrent": start.isoformat() == current,
             "values": {
                 "start": start.isoformat(),
                 "due": due.isoformat() if due else "",

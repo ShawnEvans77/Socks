@@ -18,7 +18,7 @@ export function TimesheetPage() {
   if (error) return <Trouble error={error} />
   if (!data) return <Loading />
   if (!data.period || params.get('step') === 'period') return <PickPeriod sheet={data} />
-  return <Questions key={`${name} ${data.period.number}`} sheet={data} period={data.period} />
+  return <Questions key={`${name} ${data.period.start}`} sheet={data} period={data.period} />
 }
 
 function Who({ name, period, onChange }: { name: string; period?: Period; onChange?: string }) {
@@ -37,16 +37,16 @@ function Who({ name, period, onChange }: { name: string; period?: Period; onChan
 function PickPeriod({ sheet }: { sheet: Sheet }) {
   const navigate = useNavigate()
   const { employee, period, choices } = sheet
-  const to = (number: number) => `/timesheet?${new URLSearchParams({ employee: employee.name, period: String(number) })}`
+  const to = (start: string) => `/timesheet?${new URLSearchParams({ employee: employee.name, period: start })}`
   return (
     <section className="page ask">
       <title>{`${employee.name}, pay period - Socks`}</title>
       <Who name={employee.name} />
       <h1 className="display">{choices.length ? <label htmlFor="period">Which pay period?</label> : 'No pay periods yet'}</h1>
       {choices.length > 0
-        ? <PeriodBox choices={choices} start={period?.number} onPick={(number) => navigate(to(number))} />
+        ? <PeriodBox choices={choices} first={period ?? undefined} onPick={(start) => navigate(to(start))} />
         : <Link className="btn go" to="/pay-periods">Add a pay period</Link>}
-      <BackLink to={period ? to(period.number) : '/start'} />
+      <BackLink to={period ? to(period.start) : '/start'} />
     </section>
   )
 }
@@ -59,16 +59,16 @@ function Questions({ sheet, period }: { sheet: Sheet; period: Period }) {
   const { employee, days } = sheet
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const [draft, setDraft] = useState(() => loadDraft(sheet, period.number))
+  const [draft, setDraft] = useState(() => loadDraft(sheet, period.start))
   const [refused, setRefused] = useState<Refusal>({})
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    saveDraft(employee.name, period.number, draft)
-  }, [draft, employee.name, period.number])
+    saveDraft(employee.name, period.start, draft)
+  }, [draft, employee.name, period.start])
 
   const url = (step = '') => `/timesheet?${new URLSearchParams({
-    employee: employee.name, period: String(period.number), ...(step && { step }),
+    employee: employee.name, period: period.start, ...(step && { step }),
   })}`
   const asksEmplid = !employee.emplid
   const asked = params.get('step')
@@ -82,7 +82,7 @@ function Questions({ sheet, period }: { sheet: Sheet; period: Period }) {
     try {
       const made = await post<Made>('/api/timesheet', {
         employee: employee.name,
-        period: String(period.number),
+        period: period.start,
         emplid: draft.emplid,
         changes,
         answers: Object.entries(draft.answers)

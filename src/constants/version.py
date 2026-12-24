@@ -1,2 +1,2 @@
 # The one place the version number is written. A release tag must match it (v1.0.0).
-VERSION = "1.8.1"
+VERSION = "1.9.0"

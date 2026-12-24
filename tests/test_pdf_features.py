@@ -17,6 +17,7 @@ from tests.support import (
     weekly_schedule,
 )
 from src.objects import sheet_writer
+from src.utils import places
 
 
 TEMPLATE = str(Path(filenames.asset_folder) / filenames.pdf_input_folder / filenames.starting_pdf)
@@ -196,7 +197,9 @@ class PdfFeatureTests(unittest.TestCase):
         for first, last, shown_first, shown_last in (
             ("Ronald", "McDonald", "Ronald", "McDonald"), ("sinead", "O'Neil", "Sinead", "O'Neil"),
             ("Mary Ann", "Smith", "Mary Ann", "Smith"), ("mary ann", "smith", "Mary Ann", "Smith"),
-            ("SHAWN", "EVANS", "Shawn", "Evans"), ("MARY Ann", "de", "Mary Ann", "De"),
+            ("SHAWN", "EVANS", "Shawn", "Evans"), ("MARY-ANN", "O'NEIL III", "Mary-Ann", "O'Neil III"),
+            ("JP", "Morales", "JP", "Morales"), ("John", "Smith III", "John", "Smith III"),
+            ("john", "smith iv", "John", "Smith IV"), ("Maria", "Garcia Lopez", "Maria", "Garcia Lopez"),
             ("shawn", "o'neil", "Shawn", "O'neil"), ("Mary-Jane", "Li", "Mary-Jane", "Li"),
             ("J.", "Lee", "J.", "Lee"), ("shawn", "mcDonald", "Shawn", "McDonald"),
             ("Nadia de la", "Cruz", "Nadia de la", "Cruz"), ("vincent van", "gogh", "Vincent van", "Gogh"),
@@ -209,6 +212,62 @@ class PdfFeatureTests(unittest.TestCase):
                 drawn = self.drawn(sheet)
             for expected in (shown_first, shown_last, f"{shown_first} {shown_last}"):
                 self.assertIn(expected, drawn)
+
+    def with_name(self, first, last, **details):
+        table = FakeScheduleTable(name=f"{first} {last}", **details)
+        with use_guide_tables(FakePayTable(), table):
+            sheet = self.make_writer(last=last, first=first)
+            sheet.write_timesheet()
+        return sheet
+
+    def text_of(self, sheet):
+        from pypdf import PdfReader
+
+        return PdfReader(BytesIO(sheet.to_bytes())).pages[0].extract_text()
+
+    def test_long_names_stay_on_the_prepared_by_line(self):
+        from reportlab.pdfbase.pdfmetrics import stringWidth
+
+        for first, last, size in (
+            ("Shawn", "Evans", 10), ("Maria-Fernanda Alejandra Guadalupe", "Rodriguez-Villanueva", None),
+        ):
+            with self.subTest(last=last):
+                name = self.with_name(first, last).marks()[-1]
+                self.assertEqual(name["text"], f"{first} {last}")
+                end = name["x"] + stringWidth(name["text"], "Helvetica", name["size"])
+                self.assertGreaterEqual(name["x"], 28.79)
+                self.assertLessEqual(end, 28.8 + 155.21)
+                if size:
+                    self.assertEqual(name["size"], size)
+
+    @unittest.skipUnless((places.system_fonts() / "arial.ttf").is_file(), "needs the fonts of Windows")
+    def test_names_from_other_alphabets_are_readable_in_the_pdf(self):
+        for first, last in (("Nguyễn", "Łukasz"), ("Иван", "Петров"), ("Şükrü", "Çağlar")):
+            with self.subTest(name=f"{first} {last}"):
+                text = self.text_of(self.with_name(first, last, department="Bölüm Ş"))
+                for expected in (first, last, f"{first} {last}", "Bölüm Ş", "90000001"):
+                    self.assertIn(expected, text)
+                self.assertNotIn("■", text)
+        # A name typed as separate letters and accents is the same name.
+        self.assertIn("Léa", self.text_of(self.with_name("Le\u0301a", "Test")))
+
+    def test_the_first_font_that_has_every_letter_is_used(self):
+        files = [file for file in sheet_writer._FONT_FILES if (places.system_fonts() / file).is_file()]
+        for text, file in (("李 小龙", "msyh.ttc"), ("김 민준", "malgun.ttf")):
+            if file in files:
+                with self.subTest(text=text):
+                    self.assertIn(sheet_writer._font_for(text), {Path(each).stem for each in files})
+        self.assertEqual(sheet_writer._font_for("Zoë D’Angelo"), "Helvetica")
+
+    def test_letters_no_font_can_print_are_refused_and_never_boxes(self):
+        for first, last in (("محمد", "علي"), ("Ada", "😀")):
+            with self.subTest(last=last):
+                with self.assertRaises(ValueError) as caught:
+                    self.with_name(first, last).to_bytes()
+                self.assertIn("The PDF can't print “", str(caught.exception))
+        with patch.object(sheet_writer, "_windows_font", return_value=None):
+            with self.assertRaisesRegex(ValueError, "Nguyễn"):
+                self.with_name("Nguyễn", "Test").to_bytes()
 
     def test_a_split_day_is_rounded_once_and_totals_have_two_decimals(self):
         schedule = weekly_schedule()

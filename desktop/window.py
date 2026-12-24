@@ -140,7 +140,8 @@ def open_window(url: str, only_one: windows.OnlyOne, when_open) -> None:
     window.events.loaded += lambda: window.evaluate_js(script)
     window.events.closing += closing
     window.events.closed += leave
-    only_one.when_called(lambda: windows.bring_forward(_handle(window)))
+    # Not before the window is there: opening Socks twice at once calls straight away.
+    window.events.shown += lambda: only_one.when_called(lambda: windows.bring_forward(_handle(window)))
 
     # Title bars ignore the monitor's color profile. Pages have to as well, or the
     # title bar and the header under it would be two different maroons.

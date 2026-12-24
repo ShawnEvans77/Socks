@@ -5,8 +5,8 @@ import { Icon, Loading, Trouble, useTalk } from '../ui'
 
 /** The timesheets of each pay period together, and any other PDFs last. */
 function byPeriod(sheets: Saved[]) {
-  const groups = new Map<number | null, Saved[]>()
-  for (const sheet of sheets) groups.set(sheet.number, [...groups.get(sheet.number) ?? [], sheet])
+  const groups = new Map<string | null, Saved[]>()
+  for (const sheet of sheets) groups.set(sheet.start, [...groups.get(sheet.start) ?? [], sheet])
   const others = groups.get(null)
   groups.delete(null)
   return [...groups.values(), ...(others ? [others] : [])]
@@ -39,9 +39,9 @@ export function TimesheetsPage() {
       </header>
 
       {byPeriod(data.timesheets).map((group) => {
-        const { number, range } = group[0]!
+        const { number, start, range } = group[0]!
         return (
-          <section key={number} className="sheets">
+          <section key={start} className="sheets">
             {number === null
               ? <h2>other files</h2>
               : <h2>pay period {number}<span>{range}</span></h2>}

@@ -6,6 +6,7 @@
 import os
 import sys
 import traceback
+import webbrowser
 
 from app import console
 from app import main as timesheet
@@ -27,7 +28,7 @@ def _make_timesheet() -> bool:
         console.blank()
         console.warn("There are no employees yet. Choose 2, then 3 (New Employee), to add yourself.")
         return False
-    return timesheet.main()
+    return timesheet.main(in_menu=True)
 
 
 def _open_timesheets() -> bool:
@@ -74,6 +75,10 @@ def _update() -> bool:
     if release is None:
         return False
     console.blank()
+    if not places.INSTALLED:
+        console.info(f"Get Socks {release.version} here: {release.page}")
+        webbrowser.open(release.page)
+        return False
     console.info(f"Downloading Socks {release.version}...")
     try:
         updates.start_installer(updates.download(release), reopen="cmd")

@@ -15,7 +15,7 @@ class WorkDaysFlow:
         self.schedule_table = schedule_table
         self.pay_table = pay_table
 
-    def run(self, first: str, last: str, pay_period: int) -> None:
+    def run(self, first: str, last: str, pay_period: str) -> None:
         console.section(3, 3, "Work Days")
         employee = f"{first} {last}"
         self.schedule_table.add_missed_days(employee, set())
@@ -37,7 +37,7 @@ class WorkDaysFlow:
         self.collect_missed_split_shifts(employee, pay_period)
         self.collect_extra_days(first, last, pay_period)
 
-    def collect_missed_days(self, employee: str, pay_period: int) -> None:
+    def collect_missed_days(self, employee: str, pay_period: str) -> None:
         # Only a day with scheduled hours can be missed.
         day_map = {
             self.pay_table.date_str(day.date): day.date
@@ -74,7 +74,7 @@ class WorkDaysFlow:
             console.success(f"{len(dates)} missed day(s) recorded: {dates_text}")
             return
 
-    def collect_missed_split_shifts(self, employee: str, pay_period: int) -> None:
+    def collect_missed_split_shifts(self, employee: str, pay_period: str) -> None:
         schedule = self.schedule_table.get(employee)
         missed_days = self.schedule_table.get_missed_days(employee)
         invalid_dates = set(self.pay_table.get_invalid_dates())
@@ -124,7 +124,7 @@ class WorkDaysFlow:
         self.schedule_table.add_missed_split_shifts(employee, missed)
         console.success(f"{len(numbers)} missed split shift(s) recorded for this timesheet.")
 
-    def collect_extra_days(self, first: str, last: str, pay_period: int) -> None:
+    def collect_extra_days(self, first: str, last: str, pay_period: str) -> None:
         employee = f"{first} {last}"
         if not console.yes_no("Did you work an extra day, or different hours on any day?"):
             self.schedule_table.add_extra_days(employee, {})
@@ -196,12 +196,12 @@ class WorkDaysFlow:
                 return raw
             console.warn(times.not_a_time(raw))
 
-    def _days(self, employee: str, pay_period: int) -> list[services.Day]:
+    def _days(self, employee: str, pay_period: str) -> list[services.Day]:
         return services.build_days(
             self.pay_table, self.schedule_table.get(employee), pay_period
         )
 
-    def _period_day_map(self, pay_period: int) -> dict[str, datetime]:
+    def _period_day_map(self, pay_period: str) -> dict[str, datetime]:
         return {
             self.pay_table.date_str(date): date
             for date in self.pay_table.get_period_dates(pay_period)

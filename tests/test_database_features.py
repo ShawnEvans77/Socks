@@ -183,7 +183,55 @@ class DatabaseFeatureTests(unittest.TestCase):
         self.change("shawn evans")
         week = ((("9AM", "5PM"),), *[()] * 6)
         self.assertEqual(self.db.list_employees(), [
-            Employee("Shawn King", "90000005", week, "25.50", "Bio Lab", "700-60", "1234"), ada])
+            Employee("Shawn King", "90000005", week, "25.50", "Bio Lab", "700-60", "1234", "King"), ada])
+
+    def names(self, db=None):
+        return [(e.name, e.first, e.last) for e in (db or self.db).list_employees()]
+
+    def test_a_last_name_can_have_more_than_one_word(self):
+        self.db.create_employee("Maria Garcia Lopez", weekly_schedule(), "1", last="Garcia  Lopez")
+        self.db.create_employee("Mary Ann Smith", weekly_schedule(), "2")  # nobody said which part
+        garcia, smith = self.names()
+        self.assertEqual(garcia, ("Maria Garcia Lopez", "Maria", "Garcia Lopez"))
+        self.assertEqual(smith, ("Mary Ann Smith", "Mary Ann", "Smith"))
+        self.db.ensure_schema()
+        self.db.set_employee_emplid("Maria Garcia Lopez", "3")
+        self.assertEqual(self.names()[0], garcia)
+
+        self.db.rename_employee("mary ann smith", "Mary  Ann Van Buren", "Van Buren")
+        self.change("maria garcia lopez", new_name="Maria de la Cruz", last="de la Cruz")
+        self.assertEqual(self.names(), [
+            ("Maria de la Cruz", "Maria", "de la Cruz"), ("Mary Ann Van Buren", "Mary Ann", "Van Buren")])
+        with self.assertRaises(ValidationError):
+            self.db.rename_employee("Maria de la Cruz", "Maria Cruz", "de la Cruz")
+        self.assertEqual(len(self.names()), 2)
+
+    def test_names_from_version_1_8_get_the_split_they_printed_with(self):
+        path = str(Path(self.tmp.name) / "version_1_8.db")
+        con = sqlite3.connect(path)
+        con.executescript("""
+            CREATE TABLE employees(
+                employee_id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, emplid TEXT UNIQUE,
+                pay_rate TEXT NOT NULL DEFAULT '19.12', department TEXT NOT NULL DEFAULT 'Learning Center',
+                dept_number TEXT NOT NULL DEFAULT '885-54', extension TEXT NOT NULL DEFAULT '5821');
+            INSERT INTO employees(name) VALUES('Maria Garcia Lopez'), ('Ada Lovelace'), ('Cher');
+        """)
+        con.close()
+        old = SocksDatabase(path)
+        for _ in range(2):  # Running the migration again changes nothing.
+            old.ensure_schema()
+            self.assertEqual(self.names(old), [
+                ("Maria Garcia Lopez", "Maria Garcia", "Lopez"), ("Ada Lovelace", "Ada", "Lovelace"),
+                ("Cher", "", "Cher")])
+        old.rename_employee("Maria Garcia Lopez", "Maria Garcia Lopez", "Garcia Lopez")
+        old.ensure_schema()
+        self.assertEqual(self.names(old)[0], ("Maria Garcia Lopez", "Maria", "Garcia Lopez"))
+        # A copy that is still on 1.8 can share this database, and only knows the whole name.
+        with old.connection() as con:
+            con.execute("UPDATE employees SET name='Maria Rossi' WHERE name='Maria Garcia Lopez'")
+            con.execute("INSERT INTO employees(name) VALUES('Bo Test')")
+        self.assertEqual(
+            [self.names(old)[n] for n in (0, 3)], [("Maria Rossi", "Maria", "Rossi"), ("Bo Test", "Bo", "Test")])
 
     def test_update_employee_changes_nothing_when_any_part_is_refused(self):
         schedule = weekly_schedule()

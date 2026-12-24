@@ -75,7 +75,7 @@ class Wrapper:
                 services.date_from_input(upcoming[key]) if upcoming[key] else ""
                 for key in ("start", "due", "pay")
             )
-            pay_period = Wrapper.fetch_period("Pay period to add", upcoming["period"])
+            pay_period = Wrapper.fetch_period("Pay period to add", upcoming["number"])
             start_str = Wrapper.fetch_date("Start date for this pay period", start)
             # The usual due and pay dates only fit the usual start date.
             if start_str != start:
@@ -94,7 +94,7 @@ class Wrapper:
     def create_employee(self):
         with self._operation("Employee Creation", "CREATE"):
             employees = self.db.list_employees()
-            name = self._fetch_name(employees)
+            name, last = self._fetch_name(employees)
             emplid = self._fetch_emplid("EMPLID", employees)
 
             pay_rate = Wrapper.fetch_pay_rate("Hourly pay rate", DEFAULT_PAY_RATE)
@@ -130,14 +130,15 @@ class Wrapper:
                 schedule[weekday_index] = Wrapper._prompt_day_schedule(weekday)
 
             employee = self.db.create_employee(
-                name, schedule, emplid, pay_rate, department, dept_number, extension
+                name, schedule, emplid, pay_rate, department, dept_number, extension, last
             )
             self._success(
                 f"Employee {employee.name} added with EMPLID {employee.emplid}, "
                 f"{employee.department} {employee.dept_number} and pay rate ${employee.pay_rate}/hr."
             )
 
-    def _fetch_name(self, others) -> str:
+    def _fetch_name(self, others) -> tuple[str, str]:
+        """A name nobody else has, and which part of it is the last name."""
         while True:
             first = Wrapper._prompt("First name")
             last = Wrapper._prompt("Last name")
@@ -149,7 +150,7 @@ class Wrapper:
             if services.find_employee(others, name):
                 self._warn(f"An employee named {name} already exists.")
                 continue
-            return name
+            return name, last
 
     @staticmethod
     def _fetch_emplid(prompt: str, others) -> str:
@@ -309,20 +310,14 @@ class Wrapper:
 
     def update_pay_period(self):
         with self._operation("Pay Period Update", "UPDATE"):
-            pay_period = Wrapper.fetch_period("Pay period to update")
-            saved = next(
-                (row for row in self.db.list_pay_periods() if int(row.pay_period) == int(pay_period)),
-                None,
-            )
-            if saved is None:
-                self._error(f"Pay period {pay_period} does not exist.")
-                return
+            saved = self._select_period("Pay period to update")
+            pay_period = saved.pay_period
             start_str = Wrapper.fetch_date(
                 f"New start date for pay period {pay_period}", saved.start_date
             )
             due_date = Wrapper.fetch_date("New timesheet due date", saved.due_date)
             pay_date = Wrapper.fetch_date("New pay date", saved.pay_date)
-            self.db.update_pay_period(pay_period, start_str, due_date, pay_date)
+            self.db.update_pay_period(saved.start_date, start_str, due_date, pay_date)
             self._success(f"Pay period {pay_period} updated.")
 
     def update_invalid_date(self):
@@ -396,8 +391,7 @@ class Wrapper:
     def rename_employee(self):
         with self._operation("Employee Rename", "UPDATE"):
             employee, others = self._select_employee()
-            name = self._fetch_name(others)
-            name = self.db.rename_employee(employee.name, name)
+            name = self.db.rename_employee(employee.name, *self._fetch_name(others))
             self._success(f"{employee.name} is now {name}.")
 
     def _select_employee(self):
@@ -415,6 +409,24 @@ class Wrapper:
             if employee is not None:
                 return employee, [other for other in employees if other is not employee]
             self._warn("Enter an employee's first and last name as shown in the table.")
+
+    def _select_period(self, prompt: str):
+        """Ask for a saved pay period: its number, and its start date if two years have it."""
+        number = Wrapper.fetch_period(prompt)
+        found = [row for row in self.db.list_pay_periods() if row.pay_period == number]
+        if not found:
+            raise NotFoundError(f"Pay period {number} does not exist.")
+        if len(found) > 1:
+            print()
+            for row in found:
+                print(f"    #{row.pay_period}  {row.start_date} to {row.end_date}")
+        while len(found) > 1:
+            start = Wrapper.fetch_date("Start date of the one you mean")
+            chosen = [row for row in found if row.start_date == start]
+            if chosen:
+                return chosen[0]
+            self._warn("Enter one of the start dates listed above.")
+        return found[0]
 
     # ── DELETE ────────────────────────────────────────────────────────────────
 
@@ -437,10 +449,11 @@ class Wrapper:
                     self._cancelled()
                 return
 
-            pay_period = Wrapper.fetch_period("Pay period to delete")
+            saved = self._select_period("Pay period to delete")
+            pay_period = saved.pay_period
 
             if Wrapper._confirm(f"Permanently delete pay period {c(pay_period, Color.YELLOW)}?"):
-                self.db.delete_pay_period(pay_period)
+                self.db.delete_pay_period(saved.start_date)
                 self._success(f"Pay period {pay_period} deleted.")
             else:
                 self._cancelled()

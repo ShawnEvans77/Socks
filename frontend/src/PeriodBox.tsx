@@ -1,35 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
-import type { PeriodChoice } from './api'
+import type { Period, PeriodChoice } from './api'
 import { matching } from './period'
 import { focusFirstError, Icon } from './ui'
 
 interface Props {
   choices: PeriodChoice[]
-  /** The period to start on. */
-  start?: number
-  onPick: (number: number) => void
+  /** The period to begin with. */
+  first?: Period
+  /** Gets the start date of the picked one. */
+  onPick: (start: string) => void
 }
 
 /** Type a pay period. The ones that fit are listed on hover, and while
  * the cursor is in the box. */
-export function PeriodBox({ choices, start, onPick }: Props) {
+export function PeriodBox({ choices, first, onPick }: Props) {
   const sorted = [...choices].sort((a, b) => a.start.localeCompare(b.start))
-  const [text, setText] = useState(String(start ?? ''))
+  const [text, setText] = useState(String(first?.number ?? ''))
   // Every period is listed until something is typed.
   const [typed, setTyped] = useState(false)
   const [focused, setFocused] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [escaped, setEscaped] = useState(false)
   const open = (focused || hovered) && !escaped
-  const [arrowed, setArrowed] = useState<number | null>(null)
+  const [arrowed, setArrowed] = useState<string | null>(first?.start ?? null)
   const [error, setError] = useState('')
   const list = useRef<HTMLUListElement>(null)
 
   const shown = typed ? matching(text, sorted) : sorted
-  const exact = shown.find((choice) => String(choice.number) === text.trim().replace(/^#/, ''))
-  // Never guess between several: only an exact number or a single match counts.
-  const chosen = arrowed ?? exact?.number ?? (typed && shown.length === 1 ? shown[0]!.number : null)
-  const choice = shown.find(({ number }) => number === chosen)
+  const exact = shown.filter((choice) => String(choice.number) === text.trim().replace(/^#/, ''))
+  // Never guess between several: two years can have the same number.
+  const only = exact.length ? exact : typed ? shown : []
+  const chosen = arrowed ?? (only.length === 1 ? only[0]!.start : null)
+  const choice = shown.find(({ start }) => start === chosen)
 
   useEffect(() => {
     const box = list.current
@@ -39,9 +41,9 @@ export function PeriodBox({ choices, start, onPick }: Props) {
 
   function move(step: number) {
     if (!shown.length) return
-    const at = shown.findIndex((choice) => choice.number === chosen)
+    const at = shown.findIndex(({ start }) => start === chosen)
     const next = at < 0 ? (step > 0 ? 0 : shown.length - 1) : Math.min(shown.length - 1, Math.max(0, at + step))
-    setArrowed(shown[next]!.number)
+    setArrowed(shown[next]!.start)
     setText(String(shown[next]!.number))
     setError('')
     setEscaped(false)
@@ -87,9 +89,9 @@ export function PeriodBox({ choices, start, onPick }: Props) {
             <div className="period-menu" onMouseDown={(event) => event.preventDefault()}>
               <div>
                 <ul id="periods" role="listbox" aria-label="Pay periods" ref={list}>
-                  {shown.map(({ number, range, due, now }) => (
-                    <li key={number} id={`period-${number}`} role="option" aria-selected={number === chosen}
-                      data-start={number === start ? '' : undefined} onClick={() => onPick(number)}>
+                  {shown.map(({ number, start, range, due, now }) => (
+                    <li key={start} id={`period-${start}`} role="option" aria-selected={start === chosen}
+                      data-start={start === first?.start ? '' : undefined} onClick={() => onPick(start)}>
                       <b>#{number}</b>
                       <strong>{range}{now && <em className="tag">Now</em>}</strong>
                       {due && <span>Due {due}</span>}

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import time
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -20,6 +21,7 @@ from src.constants.schedule import WEEKDAYS
 from src.objects.pay_table import PayTable
 from src.objects.schedule_table import ScheduleTable
 from src.utils import places, updates
+from src.utils.files import write_over
 from src.utils.database import (
     DatabaseError,
     SocksDatabase,
@@ -116,12 +118,15 @@ def create_app(
                 abort(403, "Socks only takes changes from its own pages.")
 
     @app.after_request
-    def caching(response):
+    def headers(response):
         # Built files have a hash in their name, so they never go stale.
         if request.endpoint == "assets" and response.status_code == 200:
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         else:
             response.headers["Cache-Control"] = "no-store"
+        # No other site may show Socks inside its own page and collect clicks on it.
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+        response.headers["X-Frame-Options"] = "DENY"
         return response
 
     @app.errorhandler(HTTPException)
@@ -153,11 +158,10 @@ def create_app(
 
     def _employee_json(employee) -> dict:
         minutes = sum(services.shift_minutes(segments) for segments in employee.schedule)
-        first, last = services.split_name(employee.name)
         return {
             "name": employee.name,
-            "first": first,
-            "last": last,
+            "first": employee.first,
+            "last": employee.last,
             "emplid": employee.emplid or "",
             "payRate": employee.pay_rate,
             "department": employee.department,
@@ -173,22 +177,21 @@ def create_app(
             abort(404, "That person isn't in Socks.")
         return employee
 
-    def _period_view(pay_table: PayTable, number: int, today: dt.date) -> dict:
-        start, end = (day.date() for day in pay_table.get_pay_dict()[number])
-        due = calendar_view.to_date(pay_table.due_date_string(number))
+    # Pages name a pay period by its start date, since next year has the same numbers.
+
+    def _period_view(pay_table: PayTable, period: str, today: dt.date) -> dict:
+        start, end = (day.date() for day in pay_table.get_pay_dict()[period])
+        due = calendar_view.to_date(pay_table.due_date_string(period))
         return {
-            "number": number,
-            "start": start.isoformat(),
+            "number": pay_table.number(period),
+            "start": period,
             "range": calendar_view.date_range(start, end, today.year),
-            "due": _day_date(pay_table.due_date_string(number)),
+            "due": _day_date(pay_table.due_date_string(period)),
             "daysLeft": (due - today).days if due else None,
         }
 
-    def _valid_period(pay_table: PayTable, raw: str | None) -> int | None:
-        raw = (raw or "").strip()
-        if raw.isascii() and raw.isdigit() and pay_table.has_pay_period(raw):
-            return int(raw)
-        return None
+    def _valid_period(pay_table: PayTable, raw: str | None) -> str | None:
+        return raw if raw and pay_table.has_pay_period(raw) else None
 
     # ── Home ─────────────────────────────────────────────────────────────────
 
@@ -205,27 +208,31 @@ def create_app(
         and numbers come round again every year, so for those a match also needs a save
         date near the period and exactly one employee with that file name.
         """
-        owners: dict[str, list[tuple[str, int]]] = {}
+        owners: dict[str, list[tuple[str, str]]] = {}
         old_names = set()
         ranges = pay_table.get_pay_dict()
-        for number in ranges:
+        file_names = services.file_names(employees)
+        for period, (start, _end) in ranges.items():
+            number = pay_table.number(period)
             for employee in employees:
-                name = services.timesheet_file_name(employee.name, number, ranges[number][0])
+                name = services.timesheet_file_name(file_names[employee.name], number, start)
                 old_name = services.old_timesheet_file_name(employee.name, number).casefold()
                 old_names.add(old_name)
                 for each in (name.casefold(), old_name):
-                    owners.setdefault(each, []).append((employee.name, number))
+                    owners.setdefault(each, []).append((employee.name, period))
         for sheet in sheets:
-            sheet["owner"], sheet["range"], sheet["number"] = "", "", None
-            matches = owners.get(sheet["file"].casefold(), [])
+            sheet["owner"], sheet["range"], sheet["number"], sheet["start"] = "", "", None, None
+            saved, file = dt.datetime.fromtimestamp(sheet["version"]), sheet["file"].casefold()
+            matches = [
+                (name, period) for name, period in owners.get(file, [])
+                if file not in old_names or abs((saved - ranges[period][0]).days) <= 180
+            ]
             if not matches:
                 continue
-            start, end = ranges[matches[0][1]]
-            days_apart = abs((dt.datetime.fromtimestamp(sheet["version"]) - start).days)
-            if sheet["file"].casefold() in old_names and days_apart > 180:
-                continue
-            sheet["range"] = calendar_view.date_range(start.date(), end.date(), today.year)
-            sheet["number"] = matches[0][1]
+            period = matches[0][1]
+            start, end = (day.date() for day in ranges[period])
+            sheet["range"] = calendar_view.date_range(start, end, today.year)
+            sheet["number"], sheet["start"] = pay_table.number(period), period
             if len(matches) == 1:
                 sheet["owner"] = matches[0][0]
         return sheets
@@ -236,18 +243,17 @@ def create_app(
         pay_table = load_pay_table(db)
         everyone = db.list_employees()
         today = dt.date.today()
-        periods = pay_table.get_pay_dict()
-        numbers = sorted(periods, key=lambda number: periods[number][0])
+        periods = sorted(pay_table.get_pay_dict())
         current = services.current_pay_period(pay_table, today)
 
         shown = _valid_period(pay_table, request.args.get("period")) or current
         period = still_due = None
         if shown is not None:
             period = _period_view(pay_table, shown, today)
-            spot = numbers.index(shown)
+            spot = periods.index(shown)
             # A period's timesheet is due after it ends, once the next has begun.
             if shown == current and spot:
-                last = _period_view(pay_table, numbers[spot - 1], today)
+                last = _period_view(pay_table, periods[spot - 1], today)
                 if last["daysLeft"] is not None and last["daysLeft"] >= 0:
                     still_due = last
 
@@ -255,7 +261,7 @@ def create_app(
             employees=[_employee_json(employee) for employee in everyone],
             period=period,
             current=current,
-            hasPeriods=bool(numbers),
+            hasPeriods=bool(periods),
             stillDue=still_due,
         )
 
@@ -265,6 +271,7 @@ def create_app(
             current=updates.current(),
             latest=release.version if release else None,
             page=release.page if release else None,
+            installs=places.INSTALLED,
             released=released.version if released else None,
             notes=list(released.notes) if released else [],
             reached=reached,
@@ -303,8 +310,7 @@ def create_app(
         sheets = _describe_saved(
             saved_timesheets(), db.list_employees(), pay_table, dt.date.today())
         # The newest pay period first, and files that can't be placed last.
-        starts = {number: start for number, (start, _end) in pay_table.get_pay_dict().items()}
-        sheets.sort(key=lambda sheet: starts.get(sheet["number"], dt.datetime.min), reverse=True)
+        sheets.sort(key=lambda sheet: sheet["start"] or "", reverse=True)
         return jsonify(timesheets=sheets)
 
     # ── Timesheet ────────────────────────────────────────────────────────────
@@ -314,19 +320,18 @@ def create_app(
         today = dt.date.today()
         current = services.current_pay_period(pay_table, today)
         periods = pay_table.get_pay_dict()
-        numbers = sorted(periods, key=lambda number: periods[number][0])
 
-        def choice(number):
+        def choice(period):
             # The list runs across years, so both dates always say their year.
-            start, end = (day.date() for day in periods[number])
+            start, end = (day.date() for day in periods[period])
             return {
-                **_period_view(pay_table, number, today),
+                **_period_view(pay_table, period, today),
                 "range": " to ".join(calendar_view.short_date(day, 0) for day in (start, end)),
-                "due": _day_date(pay_table.due_date_string(number), end.year),
-                "now": number == current,
+                "due": _day_date(pay_table.due_date_string(period), end.year),
+                "now": period == current,
             }
 
-        return [choice(number) for number in reversed(numbers)]
+        return [choice(period) for period in sorted(periods, reverse=True)]
 
     def _day_json(day: services.Day) -> dict:
         works = day.works_by_default
@@ -350,14 +355,14 @@ def create_app(
         employee = _find_employee(db.list_employees(), request.args.get("employee", ""))
         pay_table = load_pay_table(db)
         raw_period = request.args.get("period")
-        number = (
+        period = (
             _valid_period(pay_table, raw_period) if raw_period
             else services.current_pay_period(pay_table)
         )
-        days = services.build_days(pay_table, employee.schedule, number) if number else []
+        days = services.build_days(pay_table, employee.schedule, period) if period else []
         return jsonify(
             employee=_employee_json(employee),
-            period=_period_view(pay_table, number, dt.date.today()) if number else None,
+            period=_period_view(pay_table, period, dt.date.today()) if period else None,
             choices=_period_choices(pay_table),
             days=[_day_json(day) for day in days],
         )
@@ -366,40 +371,41 @@ def create_app(
     def make_timesheet():
         data = _body()
         db = get_db()
-        employee = _find_employee(db.list_employees(), _text(data, "employee"))
+        everyone = db.list_employees()
+        employee = _find_employee(everyone, _text(data, "employee"))
         pay_table = load_pay_table(db)
-        number = _valid_period(pay_table, _text(data, "period"))
-        if number is None:
+        period = _valid_period(pay_table, _text(data, "period"))
+        if period is None:
             abort(404, "That pay period hasn't been set up yet.")
         if data.get("changes") not in ("none", "some"):
             abort(400, "Say whether anything changed.")
 
-        days = services.build_days(pay_table, employee.schedule, number)
+        days = services.build_days(pay_table, employee.schedule, period)
         # "No, make my timesheet" ignores any answers left over behind it.
         changes = (
             services.Changes() if data["changes"] == "none"
             else services.apply_answers(days, data.get("answers"))
         )
 
-        schedule_table = ScheduleTable(db, ensure_schema=False)
         emplid_error = ""
-        if not employee.emplid:
+        new_emplid = not employee.emplid
+        if new_emplid:
             try:
-                schedule_table.set_emplid(employee.name, _text(data, "emplid"))
-            except DatabaseError as exc:
+                employee = replace(employee, emplid=_new_emplid(data, everyone))
+            except ValidationError as exc:
                 emplid_error = str(exc)
-            else:
-                employee = _find_employee(db.list_employees(), employee.name)
 
         day_errors = {day.index: day.error for day in days if day.error}
         if emplid_error or day_errors:
             return jsonify(emplidError=emplid_error, dayErrors=day_errors), 422
 
         file_name = services.timesheet_file_name(
-            employee.name, number, pay_table.get_pay_dict()[number][0])
+            services.file_names(everyone)[employee.name],
+            pay_table.number(period), pay_table.get_pay_dict()[period][0])
         try:
             pdf, marks = services.generate_timesheet(
-                app.config["TEMPLATE_PDF"], employee, number, pay_table, schedule_table, changes,
+                app.config["TEMPLATE_PDF"], employee, period, pay_table,
+                ScheduleTable(db, ensure_schema=False), changes, file_name,
             )
         except (ValueError, DatabaseError, OSError) as exc:
             return jsonify(
@@ -409,18 +415,21 @@ def create_app(
 
         try:
             app.config["OUTPUT_DIR"].mkdir(parents=True, exist_ok=True)
-            (app.config["OUTPUT_DIR"] / file_name).write_bytes(pdf)
+            write_over(app.config["OUTPUT_DIR"] / file_name, pdf)
         except OSError:
             abort(500, f"Couldn't save {file_name}. If it's open in another program, "
                        "close it and try again.")
+        # Last, so a mistyped one can still be corrected when the timesheet couldn't be made.
+        if new_emplid:
+            db.set_employee_emplid(employee.name, employee.emplid)
 
         summary = services.summarize(days, changes)
         return jsonify(
             employee=employee.name,
-            period=_period_view(pay_table, number, dt.date.today()),
+            period=_period_view(pay_table, period, dt.date.today()),
             total=summary.total,
             weeks=summary.week_totals,
-            payday=_day_date(pay_table.pay_date_string(number)),
+            payday=_day_date(pay_table.pay_date_string(period)),
             file=file_name,
             version=int(time.time()),
             marks=marks,
@@ -463,6 +472,13 @@ def create_app(
             },
         )
 
+    def _new_emplid(data: dict, others) -> str:
+        """The EMPLID that was typed, if it is one and nobody has it yet."""
+        emplid = parse_emplid(_text(data, "emplid"))
+        if any(other.emplid == emplid for other in others):
+            raise ValidationError(f"EMPLID {emplid} is already assigned to another employee.")
+        return emplid
+
     def _read_employee(data: dict, everyone, employee=None):
         """Check every field at once. Returns (values, errors, day_errors)."""
         values, errors, day_errors = {"schedule": []}, {}, {}
@@ -473,17 +489,12 @@ def create_app(
             except ValidationError as exc:
                 errors[key] = str(exc)
 
+        others = [other for other in everyone if other is not employee]
+
         if employee is not None and not employee.emplid and not _text(data, "emplid"):
             values["emplid"] = None  # saved without one, and can stay that way
         else:
-            check("emplid", parse_emplid)
-            if any(
-                other.emplid == values.get("emplid")
-                for other in everyone if other.emplid and other is not employee
-            ):
-                errors["emplid"] = (
-                    f"EMPLID {values['emplid']} is already assigned to another employee."
-                )
+            check("emplid", lambda _: _new_emplid(data, others))
         check("payRate", parse_pay_rate)
         check("department", parse_department)
         check("deptNumber", parse_dept_number)
@@ -502,18 +513,19 @@ def create_app(
                 day_errors[weekday] = str(exc)
         return values, errors, day_errors
 
-    def _read_name(data: dict, everyone, errors: dict, employee=None) -> str:
+    def _read_name(data: dict, everyone, errors: dict, employee=None) -> tuple[str, str]:
+        """The whole name, and which part of it is the last name."""
         first, last = _text(data, "first"), _text(data, "last")
-        name = " ".join(f"{first} {last}".split())
-        if employee is not None and name == employee.name:
-            return name  # unchanged, even if it was saved as a single word
+        name = f"{first} {last}".strip()
+        if employee is not None and (first, last) == (employee.first, employee.last):
+            return name, last  # unchanged, even if it was saved as a single word
         if not first:
             errors["first"] = "Type a first name."
         if not last:
             errors["last"] = "Type a last name."
         if first and last and services.find_employee(everyone, name) not in (None, employee):
             errors["first"] = f"{name} already exists."
-        return name
+        return name, last
 
     @app.post("/api/employees/add")
     def create_employee():
@@ -522,13 +534,13 @@ def create_app(
         everyone = db.list_employees()
         values, errors, day_errors = _read_employee(data, everyone)
 
-        name = _read_name(data, everyone, errors)
+        name, last = _read_name(data, everyone, errors)
 
         if not errors and not day_errors:
             try:
                 db.create_employee(
                     name, values["schedule"], values["emplid"], values["payRate"],
-                    values["department"], values["deptNumber"], values["extension"],
+                    values["department"], values["deptNumber"], values["extension"], last,
                 )
             except DatabaseError as exc:
                 errors["first"] = str(exc)
@@ -543,13 +555,13 @@ def create_app(
         everyone = db.list_employees()
         employee = _find_employee(everyone, _text(data, "name"))
         values, errors, day_errors = _read_employee(data, everyone, employee)
-        new_name = _read_name(data, everyone, errors, employee)
+        new_name, last = _read_name(data, everyone, errors, employee)
 
         if not errors and not day_errors:
             try:
                 db.update_employee(
                     employee.name, new_name, values["schedule"], values["emplid"], values["payRate"],
-                    values["department"], values["deptNumber"], values["extension"],
+                    values["department"], values["deptNumber"], values["extension"], last,
                 )
             except DatabaseError as exc:
                 errors["emplid" if str(exc).startswith("EMPLID") else "first"] = str(exc)
@@ -589,7 +601,7 @@ def create_app(
 
     def _pay_period_error(error: Exception):
         """The message, and which field it is about, from how it starts."""
-        starts = {"Pay period": "period", "Start date": "start", "Due date": "due", "Payday": "pay"}
+        starts = {"Pay period": "number", "Start date": "start", "Due date": "due", "Payday": "pay"}
         field = next((key for text, key in starts.items() if str(error).startswith(text)), "")
         return jsonify(error=str(error), field=field), 422
 
@@ -600,30 +612,32 @@ def create_app(
             services.date_from_input(_text(data, "pay"), "Payday"),
         )
 
+    def _saved_period(data: dict) -> str:
+        return services.date_from_input(_text(data, "period"), "The pay period")
+
     @app.post("/api/pay-periods/add")
     def add_pay_period():
         data = _body()
         try:
-            period = parse_pay_period(_text(data, "period"))
-            get_db().create_pay_period(period, *_pay_period_dates(data))
+            number = parse_pay_period(_text(data, "number"))
+            get_db().create_pay_period(number, *_pay_period_dates(data))
         except DatabaseError as exc:
             return _pay_period_error(exc)
-        return jsonify(message=f"Pay period {period} added.")
+        return jsonify(message=f"Pay period {number} added.")
 
     @app.post("/api/pay-periods/edit")
     def update_pay_period():
         data = _body()
         try:
-            get_db().update_pay_period(_text(data, "period"), *_pay_period_dates(data))
+            get_db().update_pay_period(_saved_period(data), *_pay_period_dates(data))
         except DatabaseError as exc:
             return _pay_period_error(exc)
         return jsonify(message="Saved.")
 
     @app.post("/api/pay-periods/delete")
     def delete_pay_period():
-        period = _text(_body(), "period")
-        get_db().delete_pay_period(period)
-        return jsonify(message=f"Pay period {period} deleted.")
+        number = get_db().delete_pay_period(_saved_period(_body()))
+        return jsonify(message=f"Pay period {number} deleted.")
 
     @app.post("/api/pay-periods/restore")
     def restore_pay_periods():

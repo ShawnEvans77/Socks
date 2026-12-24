@@ -41,6 +41,10 @@ class FakePayTable:
         self.due = due
         self.pay = pay
 
+    @staticmethod
+    def number(pay_period):
+        return pay_period
+
     def get_period_dates(self, _pay_period):
         return self.dates
 

@@ -46,7 +46,7 @@ export function PayPeriodsPage() {
       </thead>
       <tbody>
         {rows.map(({ number, end, isCurrent, values }) => (
-          <tr key={number} className={isCurrent ? 'is-now' : undefined} aria-current={isCurrent ? 'date' : undefined}>
+          <tr key={values.start} className={isCurrent ? 'is-now' : undefined} aria-current={isCurrent ? 'date' : undefined}>
             <th scope="row">{number}{isCurrent && <em className="tag">Now</em>}</th>
             <td data-label="Start">{fullDate(values.start)}</td>
             <td data-label="End">{fullDate(end)}</td>
@@ -67,7 +67,7 @@ export function PayPeriodsPage() {
       <title>Pay periods - Socks</title>
       <header className="page-head">
         <h1 className="title">pay periods</h1>
-        <button type="button" className="btn go" onClick={() => setEditing({ number: next.period, isNew: true, values: next })}>
+        <button type="button" className="btn go" onClick={() => setEditing({ number: next.number, isNew: true, values: next })}>
           <Icon name="plus" />Add pay period
         </button>
       </header>
@@ -94,13 +94,12 @@ export function PayPeriodsPage() {
       {editing && (
         <PeriodDialog
           editing={editing}
-          taken={rows.map((row) => row.number)}
           onClose={() => setEditing(null)}
           onSaved={(message) => { setEditing(null); say(message); reload() }}
           onDelete={async () => {
             if (await confirm({ title: `Delete pay period ${editing.number}?`, note: "This can't be undone." })) {
               setEditing(null)
-              run('delete', { period: editing.number })
+              run('delete', { period: editing.values.start })
             }
           }}
         />
@@ -124,32 +123,31 @@ function endOf(start: string) {
 
 interface PeriodDialogProps {
   editing: Editing
-  /** The numbers already in the list. */
-  taken: string[]
   onClose: () => void
   onSaved: (message: string) => void
   onDelete: () => void
 }
 
-function PeriodDialog({ editing, taken, onClose, onSaved, onDelete }: PeriodDialogProps) {
+function PeriodDialog({ editing, onClose, onSaved, onDelete }: PeriodDialogProps) {
   const [number, setNumber] = useState(editing.number)
   const [values, setValues] = useState<PeriodDates>(editing.values)
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null)
   const { isNew } = editing
 
   // Checked as it is typed: no number above 26 can become right by typing more.
-  const numberProblem = isNew && number.trim() ? periodProblem(number, taken) : ''
+  const numberProblem = isNew && number.trim() ? periodProblem(number) : ''
 
   async function save() {
-    const wrong = isNew ? periodProblem(number, taken) : ''
+    const wrong = isNew ? periodProblem(number) : ''
     if (wrong) {
-      setProblem({ field: 'period', text: wrong })
+      setProblem({ field: 'number', text: wrong })
       focusFirstError()
       return
     }
     try {
       const { start, due, pay } = values
-      onSaved((await post(`/api/pay-periods/${isNew ? 'add' : 'edit'}`, { period: number, start, due, pay })).message)
+      const which = isNew ? { number } : { period: editing.values.start }
+      onSaved((await post(`/api/pay-periods/${isNew ? 'add' : 'edit'}`, { ...which, start, due, pay })).message)
     } catch (refused) {
       const { body, message } = refused as ApiError
       setProblem({ field: body.field ?? '', text: message })
@@ -168,10 +166,10 @@ function PeriodDialog({ editing, taken, onClose, onSaved, onDelete }: PeriodDial
   return (
     <Dialog title={isNew ? 'Add pay period' : `Pay period ${editing.number}`} onClose={onClose}>
       <form noValidate onSubmit={(event) => { event.preventDefault(); save() }}>
-        {problem && !['period', 'start', 'due', 'pay'].includes(problem.field) && <p className="alert" role="alert">{problem.text}</p>}
+        {problem && !['number', 'start', 'due', 'pay'].includes(problem.field) && <p className="alert" role="alert">{problem.text}</p>}
         <div className="fields">
           {isNew && (
-            <Field label="Number" numeric value={number} error={numberProblem || (problem?.field === 'period' ? problem.text : '')}
+            <Field label="Number" numeric value={number} error={numberProblem || (problem?.field === 'number' ? problem.text : '')}
               onChange={(value) => { setNumber(value); setProblem(null) }} />
           )}
           {date('start', 'Start date', endOf(values.start))}

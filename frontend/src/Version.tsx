@@ -10,25 +10,24 @@ declare global {
 // A check from the version panel tells the header's update button to look again.
 const CHECKED = 'socks update checked'
 
-/** Install a newer Socks. In the window it installs; in a browser it opens the release. */
+/** Install a newer Socks, when this is the window of an installed copy. Otherwise open the
+ * release. install() gives back what went wrong, if anything. */
 function useInstall() {
-  const { confirm, say } = useTalk()
+  const { confirm } = useTalk()
   const [busy, setBusy] = useState(false)
 
-  async function install(latest: string, page: string | null) {
+  async function install({ latest, page, installs }: Update) {
     const shell = window.pywebview?.api
-    if (!shell?.update) {
+    if (!shell?.update || !installs) {
       if (page) window.open(page, '_blank', 'noopener')
-      return
+      return ''
     }
     const yes = await confirm({ title: `Update to ${latest}?`, note: 'Socks closes, and opens again when it is done.', action: 'Update', safe: true })
-    if (!yes) return
+    if (!yes) return ''
     setBusy(true)
     const problem = await shell.update().catch(() => "Couldn't update. Try again.")
-    if (problem) {
-      setBusy(false)
-      say(problem, true)
-    }
+    if (problem) setBusy(false)
+    return problem
   }
   return { install, busy }
 }
@@ -37,14 +36,17 @@ function useInstall() {
 export function UpdateButton() {
   const { data, reload } = useData<Update>('/api/update')
   const { install, busy } = useInstall()
+  const { say } = useTalk()
   useEffect(() => {
     window.addEventListener(CHECKED, reload)
     return () => window.removeEventListener(CHECKED, reload)
   }, [reload])
   if (!data?.latest) return null
-  const { latest, page } = data
   return (
-    <button type="button" className="update" disabled={busy} onClick={() => install(latest, page)}>
+    <button type="button" className="update" disabled={busy} onClick={async () => {
+      const problem = await install(data)
+      if (problem) say(problem, true)
+    }}>
       {busy ? 'updating…' : 'update'}
     </button>
   )
@@ -75,6 +77,7 @@ function VersionCheck() {
   const { data } = useData<Update>('/api/update')
   const [checked, setChecked] = useState<Update | null>(null)
   const [checking, setChecking] = useState(false)
+  const [problem, setProblem] = useState('')
   const { install, busy } = useInstall()
   const shown = checked ?? data
 
@@ -85,7 +88,7 @@ function VersionCheck() {
       setChecked(answer)
       window.dispatchEvent(new Event(CHECKED))
     } catch {
-      setChecked({ ...(shown ?? { current: '', latest: null, page: null, released: null, notes: [] }), reached: false })
+      setChecked({ ...(shown ?? { current: '', latest: null, page: null, installs: false, released: null, notes: [] }), reached: false })
     } finally {
       setChecking(false)
     }
@@ -109,8 +112,8 @@ function VersionCheck() {
             {checked && !checked.reached && <p className="wrong">Couldn't reach GitHub.</p>}
           </div>
         </div>
-        {newer ? (
-          <button className="btn go" type="button" disabled={busy} onClick={() => install(newer, shown?.page ?? null)}>
+        {newer && shown ? (
+          <button className="btn go" type="button" disabled={busy} onClick={async () => { setProblem(''); setProblem(await install(shown)) }}>
             {busy ? 'Updating…' : `Update to ${newer}`}
           </button>
         ) : (
@@ -119,6 +122,8 @@ function VersionCheck() {
           </button>
         )}
       </div>
+      {/* Here and not as a message, which this box would cover. */}
+      {problem && <p className="alert" role="alert">{problem}</p>}
 
       {newer && shown && shown.notes.length > 0 && (
         <section className="news">

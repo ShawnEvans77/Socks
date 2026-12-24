@@ -14,10 +14,14 @@ From 1.4.0 on, Socks shows a gold **update** button when a new version is out. P
 
 From an older version, download the new SocksSetup.exe and open it. Your employees, pay periods and timesheets stay. Then open the **pay periods** and **days off** pages, and if there is a **Restore** button at the bottom, press it to add the new dates.
 
-## What's new in 1.8.1
+## What's new in 1.9.0
 
-- Socks Command Line is back to the simple menu it had before 1.8.0.
-- The full screen version from 1.8.0 is gone, and so is its `SocksCmd make` command.
+- Last names with two words, such as Garcia Lopez, print in the right boxes. If you already added someone with one, open **employees**, fix the two name boxes and save.
+- Names print the way you type them, such as JP or Smith III. Letters such as those in Nguyễn and Łukasz print too, and long names fit on the line.
+- Pay period numbers can come back every year, so **Restore** brings in all the new ones. Two pay periods can't cover the same dates.
+- People with almost the same name, such as Mary O'Brien and Mary OBrien, keep their own timesheets.
+- If an update can't be downloaded, Settings says why. A copy from Socks.zip opens the download page instead.
+- In Socks Command Line, `b` at the first question goes back to the start menu.
 
 ## Good to know
 

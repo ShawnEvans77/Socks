@@ -19,25 +19,26 @@ export interface Draft {
 
 // Answers survive a refresh, Back and "Change something", until a new start.
 
-const draftKey = (name: string, period: number) => `socks ${name}, ${period}`
+/** One draft for each person and the start of the pay period. */
+const draftKey = (name: string, start: string) => `socks ${name}, ${start}`
 
 // Kept apart from the answers, so changing the pay period doesn't ask for it again.
 const emplidKey = (name: string) => `socks ${name}, EMPLID`
 
-export function clearDraft(name: string, period: number) {
-  sessionStorage.removeItem(draftKey(name, period))
+export function clearDraft(name: string, start: string) {
+  sessionStorage.removeItem(draftKey(name, start))
   sessionStorage.removeItem(emplidKey(name))
 }
 
-export function saveDraft(name: string, period: number, draft: Draft) {
-  sessionStorage.setItem(draftKey(name, period), JSON.stringify(draft.answers))
+export function saveDraft(name: string, start: string, draft: Draft) {
+  sessionStorage.setItem(draftKey(name, start), JSON.stringify(draft.answers))
   sessionStorage.setItem(emplidKey(name), draft.emplid)
 }
 
-export function loadDraft(sheet: Sheet, period: number): Draft {
+export function loadDraft(sheet: Sheet, start: string): Draft {
   const draft: Draft = { emplid: sessionStorage.getItem(emplidKey(sheet.employee.name)) ?? '', answers: {} }
   try {
-    const saved = JSON.parse(sessionStorage.getItem(draftKey(sheet.employee.name, period)) ?? 'null') as Draft['answers'] | null
+    const saved = JSON.parse(sessionStorage.getItem(draftKey(sheet.employee.name, start)) ?? 'null') as Draft['answers'] | null
     if (!saved) return draft
     for (const [n, answer] of Object.entries(saved)) {
       // The schedule can have changed since. Keep only answers that still fit.

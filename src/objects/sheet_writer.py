@@ -1,5 +1,6 @@
 from ..constants import guide
 from ..constants.schedule import DAYS_PER_WEEK, weekday_index
+from ..utils import places
 from ..utils.database import (
     ValidationError,
     add_hours,
@@ -14,6 +15,7 @@ from io import BytesIO
 from pathlib import Path
 import re
 import threading
+import unicodedata
 
 # pypdf and reportlab are slow to import, so they load with the first timesheet
 # (or ahead of it, with warm_up) instead of holding up the start of the app.
@@ -48,18 +50,64 @@ def warm_up(template: str) -> None:
 # Small words inside a name, such as "Nadia de la Cruz", print the way they were typed.
 _SMALL_WORDS = {"al", "bin", "da", "das", "de", "del", "della", "den", "der", "di", "dos", "du", "el",
                 "ibn", "la", "las", "los", "ten", "ter", "van", "von", "y"}
+_NUMERALS = {"II", "III", "IV", "VII", "VIII"}
 
 
-def printed_name(name: str) -> str:
-    """"mary ann McDonald" as "Mary Ann McDonald". A word in all capitals becomes "Shawn"."""
-    words = []
-    for word in name.split():
-        if word.isupper():
-            word = word.capitalize()
-        elif not words or word not in _SMALL_WORDS:
-            word = word[0].capitalize() + word[1:]
-        words.append(word)
-    return " ".join(words)
+def printed_name(first: str, last: str) -> tuple[str, str]:
+    """("mary ann", "McDonald") as ("Mary Ann", "McDonald"). Capitals stay the way they were
+    typed, unless the whole name is in capitals: "SHAWN EVANS" becomes "Shawn Evans"."""
+    words = unicodedata.normalize("NFC", f"{first} {last}").split()
+    shouted = " ".join(words).isupper()
+    for at, word in enumerate(words):
+        edge = at in (0, len(words) - 1)
+        if at and word.upper() in _NUMERALS:
+            words[at] = word.upper()
+        elif shouted:
+            words[at] = re.sub(r"[^\W\d_]+", lambda part: part[0].capitalize(), word)
+        elif edge or word not in _SMALL_WORDS:
+            words[at] = word[0].capitalize() + word[1:]
+    split = len(first.split())
+    return " ".join(words[:split]), " ".join(words[split:])
+
+
+# Helvetica is in every PDF reader, but only with the letters of Western Europe. These come
+# with Windows, and the letters used from them go into the PDF. The first that has them all
+# is used: most alphabets, then Chinese, Korean and Japanese.
+_FONT_FILES = ("arial.ttf", "msyh.ttc", "malgun.ttf", "YuGothR.ttc")
+_fonts = {}
+_font_lock = threading.Lock()
+
+
+def _windows_font(file_name: str):
+    """The font, ready to draw with, or None when this computer doesn't have it."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFError, TTFont
+
+    with _font_lock:
+        if file_name not in _fonts:
+            try:
+                font = TTFont(Path(file_name).stem, str(places.system_fonts() / file_name))
+                pdfmetrics.registerFont(font)
+            except (TTFError, OSError):
+                font = None
+            _fonts[file_name] = font
+        return _fonts[file_name]
+
+
+def _font_for(text: str) -> str:
+    """The font that can print this text."""
+    try:
+        text.encode("cp1252")
+        return "Helvetica"
+    except UnicodeEncodeError:
+        pass
+    # Letters that run right to left would come out backwards and apart.
+    if not any(unicodedata.bidirectional(letter) in ("R", "AL") for letter in text):
+        for file_name in _FONT_FILES:
+            font = _windows_font(file_name)
+            if font and all(ord(letter) in font.face.charToGlyph for letter in text):
+                return font.fontName
+    raise ValueError(f"The PDF can't print “{text}”. Type it with English letters.")
 
 
 class _Marks:
@@ -119,7 +167,7 @@ class SheetWriter:
 
     def __init__(
         self, input_file_name: str, last_name: str, first_name: str,
-        pay_period: int, emplid: str, pay_table=None, schedule_table=None
+        pay_period: str, emplid: str, pay_table=None, schedule_table=None
     ):
         self.pay_table = pay_table or guide.Tables.pay_table.value
         self.schedule_table = schedule_table or guide.Tables.schedule_table.value
@@ -210,21 +258,21 @@ class SheetWriter:
             if not value:
                 continue
             text = str(value)
+            font = _font_for(text)
             x0, y0, x1, y1 = (float(number) for number in widget["/Rect"])
             default_appearance = str(widget.get("/DA", ""))
             match = re.search(r"/[^\s]+\s+([\d.]+)\s+Tf", default_appearance)
             font_size = float(match.group(1)) if match else 10
             available_width = x1 - x0 - 4
-            while font_size > 5 and pdfmetrics.stringWidth(
-                text, "Helvetica", font_size
-            ) > available_width:
+            while font_size > 5 and pdfmetrics.stringWidth(text, font, font_size) > available_width:
                 font_size -= 0.25
-            if pdfmetrics.stringWidth(text, "Helvetica", font_size) > available_width:
+            if pdfmetrics.stringWidth(text, font, font_size) > available_width:
                 raise ValueError(f"Text does not fit in PDF field {widget.get('/T')}.")
 
+            # Helvetica's height for every font, so all the text lines up.
             ascent, descent = pdfmetrics.getAscentDescent("Helvetica", font_size)
             baseline = (y0 + y1) / 2 - (ascent + descent) / 2
-            overlay_canvas.setFont("Helvetica", font_size)
+            overlay_canvas.setFont(font, font_size)
             alignment = int(widget.get("/Q", 0))
             if alignment == 1:
                 overlay_canvas.drawCentredString((x0 + x1) / 2, baseline, text)
@@ -254,15 +302,16 @@ class SheetWriter:
         overlay_canvas.drawString(text_x, 554.5, self.emplid)
 
     def draw_prepared_by(self, overlay_canvas):
-        """Print the employee's full name on the Prepared by line."""
+        """Print the employee's full name on the Prepared by line, smaller if it is long."""
         from reportlab.pdfbase.pdfmetrics import stringWidth
 
-        name = f"{printed_name(self.first_name)} {printed_name(self.last_name)}"
+        name = " ".join(printed_name(self.first_name, self.last_name)).strip()
+        font = _font_for(name)
         line_left, line_width, baseline = 28.8, 155.2, 63.5
-        text_width = stringWidth(name, "Helvetica", 10)
-        overlay_canvas.setFont("Helvetica", 10)
+        font_size = min(10, 10 * line_width / stringWidth(name, font, 10))
+        overlay_canvas.setFont(font, font_size)
         overlay_canvas.drawString(
-            line_left + (line_width - text_width) / 2, baseline, name
+            line_left + (line_width - stringWidth(name, font, font_size)) / 2, baseline, name
         )
 
     @staticmethod
@@ -286,13 +335,13 @@ class SheetWriter:
         '''Writes the person's last name to time the time sheet.'''
 
         last_name_field = SheetWriter.txt_field(guide.Indices.last_name_index.value)
-        self.update_field(last_name_field, printed_name(self.last_name))
+        self.update_field(last_name_field, printed_name(self.first_name, self.last_name)[1])
 
     def write_first_name(self):
         '''Write this person's first name to the time sheet.'''
 
         first_name_field = SheetWriter.txt_field(guide.Indices.first_name_index.value)
-        self.update_field(first_name_field, printed_name(self.first_name))
+        self.update_field(first_name_field, printed_name(self.first_name, self.last_name)[0])
 
     def write_pay_period(self):
         """Write the pay period, with its dates unless the settings say only the number."""

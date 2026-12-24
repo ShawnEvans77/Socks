@@ -2,7 +2,7 @@
 Puts the newest released Socks on this computer: Socks.exe and SocksCmd.exe.
 
     .\release\update.ps1          update now, if there is anything newer
-    .\release\update.ps1 -Wait    right after pushing a tag: wait for the release, then update
+    .\release\update.ps1 -Wait    right after pushing a tag: wait for this version's release, then update
 
 It needs no gh and no Python. The database and timesheets are never touched.
 #>
@@ -36,17 +36,21 @@ $installed = Get-Installed
 $shown = if ($installed -eq [version]'0.0.0') { 'not installed' } else { "$installed" }
 Write-Host "  Socks on this computer: $shown"
 
-$latest = Get-Latest
 if ($Wait) {
+    $source = Get-Content -Raw (Join-Path $PSScriptRoot '..\src\constants\version.py')
+    if ($source -notmatch 'VERSION = "([\d.]+)"') { throw 'There is no version in src/constants/version.py.' }
+    $wanted = [version]$Matches[1]
     $until = (Get-Date).AddMinutes($Minutes)
-    while (-not $latest -or $latest.Version -le $installed) {
-        if ((Get-Date) -gt $until) { Write-Host "  No new release after $Minutes minutes. Check the Actions tab on GitHub."; exit 1 }
-        Write-Host "  Waiting for the release to finish building..." -NoNewline
-        Start-Sleep 30
+    # GitHub answers 60 times an hour. One that fails is asked again.
+    while (-not ($latest = try { Get-Latest } catch { $null }) -or $latest.Version -lt $wanted) {
+        if ((Get-Date) -gt $until) { Write-Host "  Socks $wanted isn't out after $Minutes minutes. Check the Actions tab on GitHub."; exit 1 }
+        Write-Host "  Waiting for Socks $wanted to finish building..." -NoNewline
+        Start-Sleep 45
         Write-Host "`r" -NoNewline
-        $latest = Get-Latest
     }
     Write-Host ''
+} else {
+    $latest = Get-Latest
 }
 
 if (-not $latest -or $latest.Version -le $installed) {

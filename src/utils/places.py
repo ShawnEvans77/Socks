@@ -17,6 +17,9 @@ from pathlib import Path
 from ..constants import filenames
 
 PACKAGED = bool(getattr(sys, "frozen", False))
+# The installer leaves its uninstaller beside the programs. Socks.zip has none, and the
+# installer never touches the folder it was unzipped to.
+INSTALLED = PACKAGED and any(Path(sys.executable).parent.glob("unins*.exe"))
 # The files that come with Socks. They are only ever read.
 ROOT = Path(sys._MEIPASS) if PACKAGED else Path(__file__).resolve().parents[2]
 
@@ -58,6 +61,10 @@ def timesheets() -> Path:
     if PACKAGED:
         return _documents() / "Socks Timesheets"
     return ROOT / filenames.output_folder
+
+
+def system_fonts() -> Path:
+    return Path(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
 
 
 def _shipped(*parts: str) -> Path:

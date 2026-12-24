@@ -7,6 +7,7 @@ one in SocksCmd.exe. Both have to be this version, so a leftover older one fails
 Works in a temporary folder, never on the real data.
 """
 
+import ctypes
 import json
 import os
 import re
@@ -44,10 +45,32 @@ def ask(home: Path, url: str, path: str, body: dict | None = None):
         raise SystemExit(f"{path} was refused ({refused.code}): {refused.read().decode()}\n{_log(home)}") from None
 
 
+def window_of(pid: int) -> int:
+    """The Socks window of that program, or 0 while there is none."""
+    user32, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def look(handle, _):
+        owner, title = ctypes.c_ulong(), ctypes.create_unicode_buffer(20)
+        user32.GetWindowThreadProcessId(ctypes.c_void_p(handle), ctypes.byref(owner))
+        user32.GetWindowTextW(ctypes.c_void_p(handle), title, 20)
+        if owner.value == pid and title.value == "Socks" and user32.IsWindowVisible(ctypes.c_void_p(handle)):
+            found.append(handle)
+        return True
+
+    user32.EnumWindows(look, None)
+    return found[0] if found else 0
+
+
 def test_window(program: Path, home: Path, env: dict) -> tuple[int, str]:
     started = time.perf_counter()
     socks = subprocess.Popen([program], env=env)
+    second = None
     try:
+        # Opened twice at once, like an icon that was double-clicked twice.
+        while not (home / "socks.db").is_file() and time.perf_counter() - started < 60:
+            time.sleep(0.01)
+        second = subprocess.Popen([program], env=env)
         # The cache appears once the window itself is up, not only the server.
         while not (home / "window" / "EBWebView").is_dir():
             if socks.poll() is not None or time.perf_counter() - started > 60:
@@ -57,27 +80,42 @@ def test_window(program: Path, home: Path, env: dict) -> tuple[int, str]:
         assert url, "Socks.exe is not listening"
         assert ask(home, url, "/api/home")["employees"] == [], "a new copy has no employees"
         print(f"Socks.exe answered {time.perf_counter() - started:.1f} seconds after it was opened")
-        running = ask(home, url, "/api/update")["current"]
-        assert running == VERSION, f"Socks.exe is version {running}, not {VERSION}"
+        update = ask(home, url, "/api/update")
+        assert update["current"] == VERSION, f"Socks.exe is version {update['current']}, not {VERSION}"
+        # Only a copy the installer made can be updated by it.
+        assert update["installs"] == (program.parent / "unins000.exe").is_file()
 
         week = [["09:00", "17:00", "", ""] if 1 <= day <= 3 else ["", "", "", ""] for day in range(7)]
         ask(home, url, "/api/employees/add", {
             "first": "Test", "last": "Person", "emplid": "12345678", "payRate": "20",
             "department": "Math", "deptNumber": "700-12", "extension": "0042", "schedule": week,
         })
-        period = ask(home, url, "/api/pay-periods")["rows"][0]["number"]
-        made = ask(home, url, "/api/timesheet", {"employee": "Test Person", "period": period, "changes": "none"})
+        period = ask(home, url, "/api/pay-periods")["rows"][0]
+        made = ask(home, url, "/api/timesheet", {
+            "employee": "Test Person", "period": period["values"]["start"], "changes": "none"})
         pdf = home / "timesheets" / made["file"]
         assert made["total"] > 0 and pdf.read_bytes().startswith(b"%PDF")
         print(f"Socks.exe made {made['file']}, {made['total']:g} hours")
 
-        # Opening it again hands over to the window that is already there.
+        # Opening it again hands over to the window that is already there, and brings it back.
+        assert second.wait(20) == 0
+        window = window_of(socks.pid)
+        assert window, "Socks.exe has no window"
+        ctypes.windll.user32.ShowWindow(ctypes.c_void_p(window), 6)  # minimize
+        assert ctypes.windll.user32.IsIconic(ctypes.c_void_p(window))
         assert subprocess.run([program], env=env, timeout=20).returncode == 0
         assert socks.poll() is None
+        until = time.perf_counter() + 10
+        while ctypes.windll.user32.IsIconic(ctypes.c_void_p(window)):
+            assert time.perf_counter() < until, f"Opening Socks again did nothing. {_log(home)}"
+            time.sleep(0.1)
+        print("Opening Socks.exe again brought its window back")
         pdf.unlink()
-        return int(period), made["file"]
+        return int(period["number"]), made["file"]
     finally:
         socks.kill()
+        if second:
+            second.kill()
 
 
 def test_terminal(program: Path, home: Path, env: dict, period: int, file_name: str) -> None:

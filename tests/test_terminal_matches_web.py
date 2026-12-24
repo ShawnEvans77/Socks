@@ -70,7 +70,7 @@ class SameTimesheetTests(TerminalTestCase):
         app = create_app(
             self.db.path, None, self.folder / "web", starter_path=self.folder / "none.db")
         response = app.test_client().post(
-            "/api/timesheet", json={"employee": "Nadia de la Cruz", "period": "4", **body})
+            "/api/timesheet", json={"employee": "Nadia de la Cruz", "period": "2026-04-05", **body})
         self.assertEqual(response.status_code, 200, response.json)
         return response.json
 
@@ -132,18 +132,28 @@ class SameTimesheetTests(TerminalTestCase):
         self.assertIn("Detected pay period 4", printed)
 
     def test_pay_period_by_number_or_date(self):
-        table = PayTable(self.db)
+        table, fourth, fifth = PayTable(self.db), "2026-04-05", "2026-04-19"
         for typed, found in (
-            ("4", [4]), ("04", [4]), ("4/18", [4]), ("04/19", [5]), ("4/19/2026", [5]),
-            ("4/19/2027", []), ("6", []), ("12/3", []), ("soon", []), ("", []),
+            ("4", [fourth]), ("04", [fourth]), ("4/18", [fourth]), ("04/19", [fifth]),
+            ("4/19/2026", [fifth]), ("4/19/2027", []), ("6", []), ("12/3", []), ("soon", []), ("", []),
         ):
             with self.subTest(typed=typed):
                 self.assertEqual(app_main._matching_periods(table, typed), found)
 
+    def test_a_number_two_years_have_asks_for_a_date(self):
+        self.db.create_pay_period("4", "04/04/2027", "04/19/2027", "05/13/2027")
+        printed = self.type_in(app_main.main, "nadia de la", "cruz", "n", "4", "4/10/2027", "n")
+        self.assertIn("Type a date in it with the year, such as 04/04/2027.", printed)
+        self.assertTrue((self.out / "Nadia_De_La_Cruz_Timesheet_4_2027.pdf").is_file())
+
     def test_a_pdf_that_cannot_be_saved_is_explained(self):
-        with patch.object(Path, "write_bytes", side_effect=PermissionError):
+        with patch.object(app_main, "write_over", side_effect=PermissionError):
             printed = self.type_in(app_main.main, "nadia de la", "cruz", "n", "4", "n")
         self.assertIn("open in another program", printed)
+
+    def test_on_its_own_there_is_nothing_before_the_first_question(self):
+        printed = self.type_in(app_main.main, "b", "nadia de la", "cruz", "n", "4", "n")
+        self.assertIn("Already at the first step.", printed)
 
 
 services_current = services.current_pay_period
@@ -203,12 +213,13 @@ class CrudMatchesWebTests(TerminalTestCase):
 
     def test_employees_can_be_renamed_and_deleted(self):
         self.db.create_employee("Theo Marchetti", SCHEDULE, "90000002")
-        self.crud("rename_employee", "theo marchetti", "nadia de la", "cruz", "Theo", "Rossi")
+        self.crud("rename_employee", "theo marchetti", "nadia de la", "cruz", "Theo", "Van Rossi")
+        self.assertEqual(self.db.list_employees()[1].last, "Van Rossi")
         names = lambda: [e.name for e in self.db.list_employees()]
-        self.assertEqual(names(), ["Nadia de la Cruz", "Theo Rossi"])
-        self.crud("delete_employee", "theo rossi", "n")
+        self.assertEqual(names(), ["Nadia de la Cruz", "Theo Van Rossi"])
+        self.crud("delete_employee", "theo van rossi", "n")
         self.assertEqual(len(names()), 2)
-        self.crud("delete_employee", "theo rossi", "y")
+        self.crud("delete_employee", "theo van rossi", "y")
         self.assertEqual(names(), ["Nadia de la Cruz"])
 
     def test_enter_takes_the_filled_in_pay_period(self):
@@ -222,6 +233,16 @@ class CrudMatchesWebTests(TerminalTestCase):
         self.assertEqual(
             (saved.start_date, saved.due_date, saved.pay_date),
             ("05/03/2026", "05/19/2026", "05/28/2026"))
+
+    def test_a_number_two_years_have_asks_for_its_start(self):
+        self.db.create_pay_period("4", "04/04/2027", "04/19/2027", "05/13/2027")
+        starts = lambda: {p.start_date: p.due_date for p in self.db.list_pay_periods()}
+        self.crud("update_pay_period", "4", "04/19/2026", "04/04/2027", "", "04/20/2027", "")
+        self.assertEqual(starts(), {
+            "04/05/2026": "04/20/2026", "04/04/2027": "04/20/2027", "04/19/2026": "05/04/2026"})
+        self.crud("delete_pay_period", "n", "4", "04/05/2026", "y")
+        self.assertEqual(list(starts()), ["04/04/2027", "04/19/2026"])
+        self.assertIn("Pay period 9 does not exist.", self.crud("delete_pay_period", "n", "9"))
 
     def test_new_employee_defaults_and_short_times(self):
         self.crud(

@@ -130,9 +130,9 @@ class ApiTypesTests(unittest.TestCase):
         return sent
 
     def test_every_answer_has_the_keys_and_types_in_api_ts(self):
-        make = {"employee": "Ada Test", "period": "2", "changes": "none"}
         home = self.check("Home", "/api/home")
         self.assertTrue(home["period"] and home["stillDue"])
+        make = {"employee": "Ada Test", "period": home["current"], "changes": "none"}
         sheet = self.check("Sheet", "/api/timesheet?employee=Ada+Test")
         self.assertTrue(sheet["period"] and any(day["shifts"] for day in sheet["days"]))
         self.check("Made", "/api/timesheet", make)
@@ -146,7 +146,7 @@ class ApiTypesTests(unittest.TestCase):
         self.check("Refusal", "/api/timesheet?employee=Nobody", status=404)
         self.check("Refusal", "/api/timesheet", {**make, "employee": "Bo Test"}, 422)
         self.check("Refusal", "/api/employees/add", {"schedule": [["", "", "", ""]] * 7}, 422)
-        self.check("Refusal", "/api/pay-periods/add", {"period": "99"}, 422)
+        self.check("Refusal", "/api/pay-periods/add", {"number": "99"}, 422)
         with patch("web.app.services.generate_timesheet", side_effect=ValidationError("No.")):
             self.check("Refusal", "/api/timesheet", make, 500)
 

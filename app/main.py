@@ -6,6 +6,7 @@ from src.constants import guide
 from src.objects.sheet_writer import warm_up
 from src.utils import places
 from src.utils.database import DatabaseError
+from src.utils.files import write_over
 
 from . import console
 from .work_days import WorkDaysFlow
@@ -54,7 +55,7 @@ def _step_employee() -> tuple[str, str]:
             return first, last
 
 
-def _step_pay_period() -> int:
+def _step_pay_period() -> str:
     console.section(2, _TOTAL_STEPS, "Pay Period")
     pay_table = guide.Tables.pay_table.value
 
@@ -64,7 +65,7 @@ def _step_pay_period() -> int:
             start = pay_table.start_date_string(pay_period)
             end = pay_table.end_date_string(pay_period)
             period_label = console.color(
-                pay_period, console.Color.BOLD, console.Color.CYAN
+                pay_table.number(pay_period), console.Color.BOLD, console.Color.CYAN
             )
             date_range = console.color(f"{start}  →  {end}", console.Color.DIM)
             console.info(f"Detected pay period {period_label}  {date_range}")
@@ -78,43 +79,50 @@ def _step_pay_period() -> int:
         matches = _matching_periods(pay_table, raw)
         if len(matches) != 1:
             console.warn(
-                "More than one pay period has that date. Add the year or type its number."
+                "More than one pay period fits that. Type a date in it with the year, "
+                f"such as {_with_year(matches[-1])}."
                 if matches else f"{raw or 'That'} isn't in the pay periods listed above."
             )
             continue
         pay_period = matches[0]
-        console.success(f"Pay period {console.color(pay_period, console.Color.BOLD)} selected.")
+        number = console.color(pay_table.number(pay_period), console.Color.BOLD)
+        console.success(f"Pay period {number} selected.")
         return pay_period
 
 
 def _show_periods(pay_table) -> None:
-    periods = sorted(pay_table.get_pay_dict().items(), key=lambda item: item[1][0])
-    for number, (start, end) in periods:
+    for pay_period, (start, end) in sorted(pay_table.get_pay_dict().items()):
         dates = f"{start:%m/%d/%Y}  →  {end:%m/%d/%Y}"
-        print(f"  {console.color(f'{number:>3}', console.Color.BOLD)}  "
+        print(f"  {console.color(f'{pay_table.number(pay_period):>3}', console.Color.BOLD)}  "
               f"{console.color(dates, console.Color.DIM)}")
     console.blank()
 
 
-def _matching_periods(pay_table, raw: str) -> list[int]:
+def _with_year(pay_period: str) -> str:
+    year, month, day = pay_period.split("-")
+    return f"{month}/{day}/{year}"
+
+
+def _matching_periods(pay_table, raw: str) -> list[str]:
     """The pay periods a typed number ("19") or date ("12/3", "12/3/2026") means."""
 
+    periods = sorted(pay_table.get_pay_dict())
     if raw.isascii() and raw.isdigit():
-        return [int(raw)] if pay_table.has_pay_period(raw) else []
+        return [period for period in periods if pay_table.number(period) == int(raw)]
     typed = re.fullmatch(r"([0-9]{1,2})/([0-9]{1,2})(?:/([0-9]{4}))?", raw)
     if not typed:
         return []
     month, day, year = (int(part) if part else None for part in typed.groups())
     return [
-        number for number in sorted(pay_table.get_pay_dict())
+        period for period in periods
         if any(
             (date.month, date.day) == (month, day) and year in (None, date.year)
-            for date in pay_table.get_period_dates(number)
+            for date in pay_table.get_period_dates(period)
         )
     ]
 
 
-def _step_work_days(first: str, last: str, pay_period: int) -> None:
+def _step_work_days(first: str, last: str, pay_period: str) -> None:
     flow = WorkDaysFlow(
         schedule_table=guide.Tables.schedule_table.value,
         pay_table=guide.Tables.pay_table.value,
@@ -122,7 +130,7 @@ def _step_work_days(first: str, last: str, pay_period: int) -> None:
     flow.run(first, last, pay_period)
 
 
-def _generate(first: str, last: str, pay_period: int) -> str:
+def _generate(first: str, last: str, pay_period: str) -> str:
     console.blank()
     console.rule("═")
     print(f"  {console.color('Generating timesheet...', console.Color.BOLD, console.Color.WHITE)}")
@@ -133,7 +141,8 @@ def _generate(first: str, last: str, pay_period: int) -> str:
     schedule_table = guide.Tables.schedule_table.value
     pay_table = guide.Tables.pay_table.value
     name = f"{first} {last}"
-    employee = services.find_employee(schedule_table.db.list_employees(), name)
+    everyone = schedule_table.db.list_employees()
+    employee = services.find_employee(everyone, name)
     changes = services.Changes(
         schedule_table.get_missed_days(name),
         schedule_table.get_missed_split_shifts(name),
@@ -141,15 +150,16 @@ def _generate(first: str, last: str, pay_period: int) -> str:
     )
     days = services.build_days(pay_table, employee.schedule, pay_period)
 
-    pdf, _ = services.generate_timesheet(
-        places.template_pdf(), employee, pay_period, pay_table, schedule_table, changes
-    )
     file_name = services.timesheet_file_name(
-        employee.name, pay_period, pay_table.get_pay_dict()[int(pay_period)][0]
+        services.file_names(everyone)[employee.name],
+        pay_table.number(pay_period), pay_table.get_pay_dict()[pay_period][0],
+    )
+    pdf, _ = services.generate_timesheet(
+        places.template_pdf(), employee, pay_period, pay_table, schedule_table, changes, file_name
     )
     folder = places.timesheets()
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / file_name).write_bytes(pdf)
+    write_over(folder / file_name, pdf)
 
     summary = services.summarize(days, changes)
     weeks = ", ".join(
@@ -165,8 +175,10 @@ def get_ready() -> None:
     threading.Thread(target=warm_up, args=(str(places.template_pdf()),), daemon=True).start()
 
 
-def main() -> bool:
-    """Make one timesheet. True when the user quit instead of finishing."""
+def main(in_menu: bool = False) -> bool:
+    """Make one timesheet. True when the user quit instead of finishing.
+
+    With ``in_menu``, going back from the first question returns to the start menu."""
     console.banner()
     step = 1
     first = last = None
@@ -222,6 +234,8 @@ def main() -> bool:
             except BackApp:
                 if step > 1:
                     step -= 1
+                elif in_menu:
+                    return False
                 else:
                     console.info("Already at the first step.")
     except QuitApp:

@@ -11,7 +11,7 @@ export function ResultPage() {
   if (!made?.marks) return <Navigate to="/start" replace />
   const { employee, period, total, weeks, file, version, payday, marks } = made
   const pdf = pdfUrl(file, version)
-  const again = new URLSearchParams({ employee, period: String(period.number), step: 'days' })
+  const again = new URLSearchParams({ employee, period: period.start, step: 'days' })
 
   return (
     <div className="page result">

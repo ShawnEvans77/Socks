@@ -5,7 +5,11 @@ from ..utils.database import DATE_FORMAT, SocksDatabase, parse_existing_date
 
 
 class PayTable:
-    """In-memory view of payroll periods and invalid dates."""
+    """In-memory view of payroll periods and invalid dates.
+
+    A period is known by its start date ("2026-12-13"), because its number comes
+    round again every year.
+    """
 
     def __init__(self, database: SocksDatabase | None = None, ensure_schema: bool = True):
         self.db = database or SocksDatabase()
@@ -14,17 +18,13 @@ class PayTable:
 
         self.prints_dates = self.db.prints_period_dates()
         periods = self.db.list_pay_periods()
-        self.pay_dict = {
-            int(period.pay_period): (
-                self.str_to_datetime(period.start_date),
-                self.str_to_datetime(period.end_date),
-            )
-            for period in periods
-        }
-        self.payment_dict = {
-            int(period.pay_period): (period.due_date, period.pay_date)
-            for period in periods
-        }
+        self.pay_dict, self.number_dict, self.payment_dict = {}, {}, {}
+        for period in periods:
+            start, end = map(self.str_to_datetime, (period.start_date, period.end_date))
+            key = f"{start:%Y-%m-%d}"
+            self.pay_dict[key] = (start, end)
+            self.number_dict[key] = int(period.pay_period)
+            self.payment_dict[key] = (period.due_date, period.pay_date)
         self.invalid_dates = [
             self.str_to_datetime(value) for value in self.db.list_invalid_dates()
         ]
@@ -42,7 +42,7 @@ class PayTable:
     def dated_str(date: dt.datetime) -> str:
         return date.strftime("%m/%d/%y")
 
-    def get_period_dates(self, pay_period: int) -> list[dt.datetime]:
+    def get_period_dates(self, pay_period: str) -> list[dt.datetime]:
         return [
             self.date_offset(pay_period, offset)
             for offset in range(DAYS_PER_PAY_PERIOD)
@@ -51,35 +51,35 @@ class PayTable:
     def get_invalid_dates(self) -> list[dt.datetime]:
         return list(self.invalid_dates)
 
-    def get_pay_dict(self) -> dict[int, tuple[dt.datetime, dt.datetime]]:
+    def get_pay_dict(self) -> dict[str, tuple[dt.datetime, dt.datetime]]:
         return dict(self.pay_dict)
 
-    def date_offset(self, pay_period: int, offset: int) -> dt.datetime:
-        return self.pay_dict[int(pay_period)][0] + dt.timedelta(days=offset)
+    def number(self, pay_period: str) -> int:
+        return self.number_dict[pay_period]
 
-    def start_date_string(self, pay_period: int) -> str:
-        return self.dated_str(self.pay_dict[int(pay_period)][0])
+    def date_offset(self, pay_period: str, offset: int) -> dt.datetime:
+        return self.pay_dict[pay_period][0] + dt.timedelta(days=offset)
 
-    def end_date_string(self, pay_period: int) -> str:
-        return self.dated_str(self.pay_dict[int(pay_period)][1])
+    def start_date_string(self, pay_period: str) -> str:
+        return self.dated_str(self.pay_dict[pay_period][0])
 
-    def period_label(self, pay_period: int, dates: bool | None = None) -> str:
+    def end_date_string(self, pay_period: str) -> str:
+        return self.dated_str(self.pay_dict[pay_period][1])
+
+    def period_label(self, pay_period: str, dates: bool | None = None) -> str:
         """The pay period as the PDF prints it. Follows the setting unless told."""
         if not (self.prints_dates if dates is None else dates):
-            return str(int(pay_period))
+            return str(self.number(pay_period))
         return (
-            f"{int(pay_period)}: {self.start_date_string(pay_period)} - "
+            f"{self.number(pay_period)}: {self.start_date_string(pay_period)} - "
             f"{self.end_date_string(pay_period)}"
         )
 
-    def due_date_string(self, pay_period: int) -> str:
-        return self.payment_dict[int(pay_period)][0]
+    def due_date_string(self, pay_period: str) -> str:
+        return self.payment_dict[pay_period][0]
 
-    def pay_date_string(self, pay_period: int) -> str:
-        return self.payment_dict[int(pay_period)][1]
+    def pay_date_string(self, pay_period: str) -> str:
+        return self.payment_dict[pay_period][1]
 
-    def has_pay_period(self, pay_period: str | int) -> bool:
-        try:
-            return int(pay_period) in self.pay_dict
-        except (TypeError, ValueError):
-            return False
+    def has_pay_period(self, pay_period: str) -> bool:
+        return pay_period in self.pay_dict

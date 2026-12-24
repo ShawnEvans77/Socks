@@ -52,25 +52,25 @@ test('names each kind of day', () => {
 
 test('a draft comes back until it is cleared', () => {
   const draft = { emplid: '12345678', answers: { 0: answer('missed'), 1: answer('custom', { times: ['9', '5', '', ''] }) } }
-  saveDraft('Ada Test', 3, draft)
-  expect(loadDraft(sheet(split, off), 3)).toEqual(draft)
+  saveDraft('Ada Test', '2026-12-13', draft)
+  expect(loadDraft(sheet(split, off), '2026-12-13')).toEqual(draft)
   // Another pay period keeps only the EMPLID.
-  expect(loadDraft(sheet(split, off), 4)).toEqual({ emplid: '12345678', answers: {} })
-  clearDraft('Ada Test', 3)
-  expect(loadDraft(sheet(split, off), 3)).toEqual({ emplid: '', answers: {} })
+  expect(loadDraft(sheet(split, off), '2026-12-27')).toEqual({ emplid: '12345678', answers: {} })
+  clearDraft('Ada Test', '2026-12-13')
+  expect(loadDraft(sheet(split, off), '2026-12-13')).toEqual({ emplid: '', answers: {} })
 })
 
 test('reads a draft saved by an earlier version', () => {
-  kept.set('socks Ada Test, 3', '{"0":{"picked":true,"kind":"part","skipped":[1],"times":["","","",""]}}')
+  kept.set('socks Ada Test, 2026-12-13', '{"0":{"picked":true,"kind":"part","skipped":[1],"times":["","","",""]}}')
   kept.set('socks Ada Test, EMPLID', '12345678')
-  expect(loadDraft(sheet(split), 3)).toEqual({ emplid: '12345678', answers: { 0: answer('part', { skipped: [1] }) } })
+  expect(loadDraft(sheet(split), '2026-12-13')).toEqual({ emplid: '12345678', answers: { 0: answer('part', { skipped: [1] }) } })
 })
 
 test('drops answers the schedule no longer fits, and drafts it cannot read', () => {
-  saveDraft('Ada Test', 3, { emplid: '', answers: { 0: answer('part', { skipped: [1] }), 1: answer('missed'), 2: answer('custom') } })
-  expect(loadDraft(sheet(day('worked', 60), off, off), 3).answers).toEqual({ 2: answer('custom') })
-  kept.set('socks Ada Test, 3', 'not json')
-  expect(loadDraft(sheet(split), 3).answers).toEqual({})
+  saveDraft('Ada Test', '2026-12-13', { emplid: '', answers: { 0: answer('part', { skipped: [1] }), 1: answer('missed'), 2: answer('custom') } })
+  expect(loadDraft(sheet(day('worked', 60), off, off), '2026-12-13').answers).toEqual({ 2: answer('custom') })
+  kept.set('socks Ada Test, 2026-12-13', 'not json')
+  expect(loadDraft(sheet(split), '2026-12-13').answers).toEqual({})
 })
 
 test('empty days copy the last one typed in that is ready', () => {

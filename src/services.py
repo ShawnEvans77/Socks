@@ -23,6 +23,7 @@ from .utils.database import (
     normalize_shift_segments,
     parse_date,
     parse_time,
+    split_name,
     time_minutes,
 )
 
@@ -152,22 +153,28 @@ def department_defaults(employees) -> dict[str, str]:
     }
 
 
-def split_name(name: str) -> tuple[str, str]:
-    """Return (first, last); everything before the final word is the first name."""
+def file_names(employees) -> dict[str, str]:
+    """What each person's timesheets start with: "Shawn_Evans", the whole name, so people who
+    share a last name don't replace each other's. Names that come out the same without their
+    punctuation, such as Mary O'Brien and Mary OBrien, get a number."""
 
-    parts = name.split()
-    if len(parts) < 2:
-        return "", "".join(parts)
-    return " ".join(parts[:-1]), parts[-1]
+    names, taken = {}, set()
+    for employee in employees:
+        words = [re.sub(r"[^\w-]", "", word) for word in employee.name.split()]
+        plain = name = "_".join(word[:1].upper() + word[1:] for word in words if word) or "Employee"
+        count = 1
+        while name.casefold() in taken:
+            count += 1
+            name = f"{plain}_{count}"
+        taken.add(name.casefold())
+        names[employee.name] = name
+    return names
 
 
-def timesheet_file_name(name: str, pay_period: int, start: dt.date) -> str:
-    """"Shawn_Evans_Timesheet_22_2026.pdf". The whole name, so people who share a last
-    name don't replace each other's, and the year, because the numbers come round again."""
+def timesheet_file_name(file_name: str, number: int, start: dt.date) -> str:
+    """"Shawn_Evans_Timesheet_22_2026.pdf". With the year, because the numbers come round again."""
 
-    words = [re.sub(r"[^\w-]", "", word) for word in name.split()]
-    safe_name = "_".join(word[:1].upper() + word[1:] for word in words if word) or "Employee"
-    return f"{safe_name}_Timesheet_{int(pay_period)}_{start.year}.pdf"
+    return f"{file_name}_Timesheet_{number}_{start.year}.pdf"
 
 
 def old_timesheet_file_name(name: str, pay_period: int) -> str:
@@ -187,13 +194,13 @@ def saved_timesheets(folder: Path) -> list[tuple[Path, float]]:
 
 # ─── Pay periods ─────────────────────────────────────────────────────────────
 
-def current_pay_period(pay_table, today: dt.date | None = None) -> int | None:
+def current_pay_period(pay_table, today: dt.date | None = None) -> str | None:
     """Return the pay period containing today, including its final day."""
 
     today = today or dt.date.today()
     for pay_period, (start, end) in sorted(pay_table.get_pay_dict().items()):
         if start.date() <= today <= end.date():
-            return int(pay_period)
+            return pay_period
     return None
 
 
@@ -231,7 +238,7 @@ class Summary:
     total: float
 
 
-def build_days(pay_table, schedule, pay_period: int) -> list[Day]:
+def build_days(pay_table, schedule, pay_period: str) -> list[Day]:
     invalid_dates = set(pay_table.get_invalid_dates())
     return [
         Day(
@@ -330,19 +337,18 @@ def summarize(days: list[Day], changes: Changes) -> Summary:
 
 def period_samples(pay_table) -> dict[str, str]:
     """This pay period (or the last one there is) both ways the PDF can print it."""
-    periods = pay_table.get_pay_dict()
-    number = current_pay_period(pay_table) or max(
-        periods, key=lambda each: periods[each][0], default=None)
-    if number is None:
+    period = current_pay_period(pay_table) or max(pay_table.get_pay_dict(), default=None)
+    if period is None:
         return {"dates": "22: 12/13/26 - 12/26/26", "number": "22"}
     return {
-        "dates": pay_table.period_label(number, dates=True),
-        "number": pay_table.period_label(number, dates=False),
+        "dates": pay_table.period_label(period, dates=True),
+        "number": pay_table.period_label(period, dates=False),
     }
 
 
 def generate_timesheet(
-    template_pdf, employee, pay_period: int, pay_table, schedule_table, changes: Changes
+    template_pdf, employee, pay_period: str, pay_table, schedule_table, changes: Changes,
+    file_name: str,
 ) -> tuple[bytes, list[dict]]:
     """Fill in the PDF template. Returns the PDF, and what was drawn on the form."""
 
@@ -350,13 +356,10 @@ def generate_timesheet(
     schedule_table.add_missed_split_shifts(employee.name, changes.missed_split_shifts)
     schedule_table.add_extra_days(employee.name, changes.extra_days)
 
-    first, last = split_name(employee.name)
     sheet = SheetWriter(
-        str(template_pdf), last, first, int(pay_period), employee.emplid or "",
+        str(template_pdf), employee.last, employee.first, pay_period, employee.emplid or "",
         pay_table=pay_table, schedule_table=schedule_table,
     )
     sheet.name = employee.name
     sheet.write_timesheet()
-    start, _ = pay_table.get_pay_dict()[int(pay_period)]
-    title = timesheet_file_name(employee.name, pay_period, start).removesuffix(".pdf")
-    return sheet.to_bytes(title=title), sheet.marks()
+    return sheet.to_bytes(title=file_name.removesuffix(".pdf")), sheet.marks()

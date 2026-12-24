@@ -19,6 +19,7 @@ export interface Employee {
 
 export interface Period {
   number: number
+  /** Also what tells periods apart, since the numbers come round again every year. */
   start: string
   range: string
   due: string
@@ -30,9 +31,10 @@ export interface Saved {
   version: number
   /** Empty when more than one person could have this file name. */
   owner: string
-  /** Empty, and number null, when the pay period isn't certain. */
+  /** Empty, and number and start null, when the pay period isn't certain. */
   range: string
   number: number | null
+  start: string | null
 }
 
 export interface Timesheets {
@@ -42,7 +44,8 @@ export interface Timesheets {
 export interface Home {
   employees: Employee[]
   period: Period | null
-  current: number | null
+  /** The start of the pay period that has today in it. */
+  current: string | null
   hasPeriods: boolean
   stillDue: Period | null
 }
@@ -104,7 +107,7 @@ export interface PayPeriods {
   rows: PeriodRow[]
   years: string[]
   missing: number
-  next: PeriodDates & { period: string }
+  next: PeriodDates & { number: string }
 }
 
 export interface DaysOff {
@@ -119,6 +122,8 @@ export interface Update {
   /** Set only when this copy can update to a newer Socks. */
   latest: string | null
   page: string | null
+  /** Whether it can put the update in by itself. An unzipped copy can't. */
+  installs: boolean
   /** The latest release GitHub named, newer or not, and what's new in it. */
   released: string | null
   notes: string[]

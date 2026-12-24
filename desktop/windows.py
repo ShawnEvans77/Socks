@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import os
 import threading
 import zlib
@@ -22,6 +23,7 @@ for _call in (_user32.IsIconic, _user32.SetForegroundWindow):
 _user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
 _user32.MessageBoxW.argtypes = (wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT)
 
+_log = logging.getLogger("socks")
 _ALREADY_EXISTS = 183
 _BORDER_COLOR, _CAPTION_COLOR, _TEXT_COLOR = 34, 35, 36
 
@@ -41,7 +43,10 @@ class OnlyOne:
     def when_called(self, action) -> None:
         def wait():
             while _kernel32.WaitForSingleObject(self._event, 0xFFFFFFFF) == 0:
-                action()
+                try:
+                    action()
+                except Exception:  # the next call still has to be heard
+                    _log.exception("Couldn't bring the window forward")
 
         threading.Thread(target=wait, daemon=True).start()
 

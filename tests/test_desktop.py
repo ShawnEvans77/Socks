@@ -5,6 +5,8 @@ import os
 import re
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
@@ -13,6 +15,7 @@ from unittest.mock import patch
 
 from tests.support import guide
 from app import menu
+from src.objects.pay_table import PayTable
 from src.utils import places
 from src.utils.database import SocksDatabase
 
@@ -72,12 +75,21 @@ class StartMenuTests(TempFolder):
         self.assertTrue((self.home / "socks.db").is_file())
         self.assertIn("no employees yet", text)
 
+    def test_b_at_the_first_question_comes_back_to_the_start_menu(self):
+        self.run_menu("q")
+        self.add_employee()
+        text = self.run_menu("1", "nobody", "here", "b", "1", "b", "q")
+        self.assertIn("then 3 (New Employee), to add someone.", text)
+        self.assertNotIn("Already at the first step", text)
+        self.assertEqual(text.count("Make a timesheet"), 3)
+
     def test_missed_days_do_not_reach_the_next_timesheet(self):
         self.run_menu("q")
         self.add_employee()
         period = SocksDatabase().list_pay_periods()[0]
         monday = next(
-            f"{date:%m/%d}" for date in guide.Tables.pay_table.value.get_period_dates(period.pay_period)
+            f"{date:%m/%d}" for date in PayTable(SocksDatabase()).get_period_dates(
+                f"{PayTable.str_to_datetime(period.start_date):%Y-%m-%d}")
             if date.weekday() == 0
         )
         who = ("1", "test", "person", "n", str(period.pay_period))
@@ -145,6 +157,23 @@ class WindowTests(TempFolder):
             self.assertEqual(say.call_count, 4)
             shell.open_timesheet("Person_Timesheet_4.pdf")
             opened.assert_called_once_with(sheets / "Person_Timesheet_4.pdf")
+
+    def test_opening_socks_again_is_heard_even_after_something_went_wrong(self):
+        first, calls, heard = self.window.windows.OnlyOne(self.home / "socks.db"), [], threading.Event()
+
+        def forward():
+            calls.append(1)
+            if len(calls) == 1:  # no window yet
+                raise AttributeError("'NoneType' object has no attribute 'Handle'")
+            heard.set()
+
+        with self.assertLogs("socks", "ERROR"):
+            first.when_called(forward)
+            deadline = time.monotonic() + 5
+            while not heard.is_set() and time.monotonic() < deadline:
+                first.call_the_first()
+                time.sleep(0.05)
+        self.assertTrue(heard.is_set())
 
     def test_server_answers_on_another_port_when_its_own_is_taken(self):
         from desktop.server import Server

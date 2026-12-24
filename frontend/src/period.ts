@@ -6,14 +6,14 @@ import { fromIso, type PeriodChoice } from './api'
 const FIRST = 1
 const LAST = 26
 
-/** What is wrong with a typed pay period number, or '' when nothing is. The server checks it again. */
-export function periodProblem(typed: string, taken: string[]): string {
+/** What is wrong with a typed pay period number, or '' when nothing is. The server checks it
+ * again, and whether it is free: the same number comes round every year. */
+export function periodProblem(typed: string): string {
   const text = typed.trim()
   if (!text) return 'Type the pay period number.'
   if (!/^\d+$/.test(text) || Number(text) < FIRST || Number(text) > LAST) {
     return `Must be from ${FIRST} to ${LAST}.`
   }
-  if (taken.includes(String(Number(text)))) return `Pay period ${Number(text)} already exists.`
   return ''
 }
 

@@ -35,10 +35,10 @@ export function StartPage() {
       {stillDue && (
         <p className="start-period is-due">
           <span><strong>{stillDue.range}</strong> is due {dueWhen(stillDue)}</span>
-          <Link className="btn small" to={`/start?period=${stillDue.number}`}>Make that one</Link>
+          <Link className="btn small" to={`/start?period=${stillDue.start}`}>Make that one</Link>
         </p>
       )}
-      {period && period.number !== current && (
+      {period && period.start !== current && (
         <p className="start-period">
           <strong>{period.range}</strong>
           {current !== null && <Link className="link" to="/start">Back to the current one</Link>}
@@ -50,8 +50,8 @@ export function StartPage() {
           <li key={person.name}>
             <Link
               className="start-person"
-              to={`/timesheet?${new URLSearchParams({ employee: person.name, ...(period && { period: String(period.number) }) })}`}
-              onClick={() => period && clearDraft(person.name, period.number)}
+              to={`/timesheet?${new URLSearchParams({ employee: person.name, ...(period && { period: period.start }) })}`}
+              onClick={() => period && clearDraft(person.name, period.start)}
             >
               <Sock name={person.name} />
               <strong>{person.name}</strong>
