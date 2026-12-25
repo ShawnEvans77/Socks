@@ -12,7 +12,7 @@ from tests.support import SocksDatabase, ValidationError
 from pypdf import PdfReader
 
 from src.constants import filenames
-from src.utils.database import Employee, parse_time
+from src.utils.database import parse_time
 from src.constants.schedule import weekday_index
 from src import calendar_view, services
 from web.app import DIST, create_app
@@ -317,6 +317,33 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("91", self.pdf_text("Mary_OBrien_Timesheet_1_2026.pdf"))
         self.db.rename_employee("Mary O'brien", "Mary Smith")
         self.assertEqual(self.make(employee="Mary Smith")["file"], "Mary_Smith_Timesheet_1_2026.pdf")
+
+    def test_a_new_person_never_replaces_the_timesheets_of_someone_renamed_or_deleted(self):
+        page = {"payRate": "20", "department": "Math", "deptNumber": "7-1", "extension": "42",
+                "schedule": [["9 AM", "5 PM", "", ""]] * 7}
+        ann, first = {**page, "first": "Ann", "last": "Lee"}, "Ann_Lee_Timesheet_1_2026.pdf"
+        self.post("/api/employees/add", {**ann, "emplid": "91"})
+        self.assertEqual(self.make(employee="Ann Lee")["file"], first)
+        self.post("/api/employees/edit", {**ann, "name": "Ann Lee", "last": "Smith", "emplid": "91"})
+        self.post("/api/employees/add", {**ann, "emplid": "92"})
+        second = self.make(employee="Ann Lee")["file"]
+        self.assertEqual(second, "Ann_Lee_2_Timesheet_1_2026.pdf")
+        self.post("/api/employees/delete", {"name": "Ann Lee"})
+        # Someone renamed to it doesn't get it either.
+        self.post("/api/employees/add", {**page, "first": "Bo", "last": "Test", "emplid": "93"})
+        self.post("/api/employees/edit", {**ann, "name": "Bo Test", "emplid": "93"})
+        self.assertEqual(self.make(employee="Ann Lee")["file"], "Ann_Lee_3_Timesheet_1_2026.pdf")
+        self.assertIn("91", self.pdf_text(first))
+        self.assertIn("92", self.pdf_text(second))
+        owners = {s["file"]: s["owner"] for s in self.get("/api/timesheets")["timesheets"]}
+        self.assertEqual((owners[first], owners[second]), ("", ""))
+
+    def test_upgrading_keeps_the_file_names_of_people_with_timesheets(self):
+        self.make()
+        with closing(sqlite3.connect(self.db.path)) as con, con:
+            con.execute("ALTER TABLE employees DROP COLUMN file_name")
+        self.db.ensure_schema()
+        self.assertEqual(self.db.list_employees()[0].file_name, "Shawn_Evans")
 
     def test_details_saved_before_there_were_limits_can_stay(self):
         with sqlite3.connect(self.db.path) as con:

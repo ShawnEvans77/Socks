@@ -19,7 +19,6 @@ from src.utils.database import (
     parse_extension,
     parse_name,
     parse_pay_rate,
-    parse_emplid,
     parse_pay_period,
     parse_year,
     normalize_shift_segments,
@@ -121,7 +120,8 @@ class Wrapper:
                 schedule[weekday_index] = Wrapper._prompt_day_schedule(weekday)
 
             employee = self.db.create_employee(
-                name, schedule, emplid, pay_rate, department, dept_number, extension, last
+                name, schedule, emplid, pay_rate, department, dept_number, extension, last,
+                services.names_on_timesheets(places.timesheets()),
             )
             self._success(
                 f"Employee {employee.name} added with EMPLID {employee.emplid}, "
@@ -326,7 +326,9 @@ class Wrapper:
     def rename_employee(self):
         with self._operation("Employee Rename", "UPDATE"):
             employee, others = self._select_employee()
-            name = self.db.rename_employee(employee.name, *self._fetch_name(others))
+            name = self.db.rename_employee(
+                employee.name, *self._fetch_name(others),
+                services.names_on_timesheets(places.timesheets()))
             self._success(f"{employee.name} is now {name}.")
 
     def _select_employee(self):

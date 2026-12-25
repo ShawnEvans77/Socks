@@ -21,7 +21,6 @@ from .utils.database import (
     normalize_shift_segments,
     parse_date,
     parse_emplid,
-    split_name,
     time_minutes,
 )
 
@@ -139,6 +138,12 @@ def saved_timesheets(folder: Path) -> list[tuple[Path, float]]:
 
     files = [(path, path.stat().st_mtime) for path in folder.glob("*.pdf") if path.is_file()]
     return sorted(files, key=lambda pair: pair[1], reverse=True)
+
+
+def names_on_timesheets(folder: Path) -> set[str]:
+    """What the names of the PDFs in ``folder`` start with, so nobody new is given one of them."""
+
+    return {path.name.casefold().rpartition("_timesheet_")[0] for path in folder.glob("*.pdf")}
 
 
 # ─── Pay periods ─────────────────────────────────────────────────────────────

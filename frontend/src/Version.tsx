@@ -88,7 +88,7 @@ function VersionCheck() {
       setChecked(answer)
       window.dispatchEvent(new Event(CHECKED))
     } catch {
-      setChecked({ ...(shown ?? { current: '', latest: null, page: null, installs: false, notes: [] }), reached: false })
+      setChecked({ ...(shown ?? { current: '', latest: null, newest: null, page: null, installs: false, notes: [] }), reached: false })
     } finally {
       setChecking(false)
     }
@@ -101,14 +101,15 @@ function VersionCheck() {
   }, [unknown])
 
   const newer = shown?.latest ?? null
+  const out = shown?.newest
   return (
     <>
       <div className="version">
         <div>
           <p>Version <b>{shown?.current ?? '…'}</b></p>
           <div role="status">
-            {newer && <p className="version-new">{newer} is out</p>}
-            {checked?.reached && !newer && <p className="up-to-date"><Icon name="check" />Up to date</p>}
+            {out && <p className="version-new">{out} is out</p>}
+            {checked?.reached && !out && <p className="up-to-date"><Icon name="check" />Up to date</p>}
             {checked && !checked.reached && <p className="wrong">Couldn't reach GitHub.</p>}
           </div>
         </div>

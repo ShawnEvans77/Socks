@@ -16,14 +16,11 @@ From an older version, download the new SocksSetup.exe and open it. Your employe
 
 If you added someone with a two-word last name, such as Garcia Lopez, before 1.9.0, open **employees**, fix their two name boxes and save.
 
-## What's new in 2.0.1
+## What's new in 2.0.2
 
-- Starting a new timesheet no longer brings back days you marked on an old one.
-- Two people whose names differ only in punctuation, such as Mary O'Brien and Mary OBrien, keep their own PDFs even after one is deleted or renamed.
-- Typing a pay period as **07** finds period 7.
-- Someone whose department name was saved before there was a length limit can be edited again.
-- Leaving a page while it saves no longer pulls you back to it.
-- Socks Command Line saves an EMPLID for names such as Élodie, and no longer closes when an update can't be downloaded.
+- Adding someone with the name of a person you renamed or deleted no longer replaces that person's saved timesheets.
+- You can type a date with its year, such as **12/13/2026**, to pick a pay period.
+- PDFs with a **#** or **%** in their name open on computers without a PDF program.
 
 ## Good to know
 

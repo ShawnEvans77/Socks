@@ -39,6 +39,16 @@ test('finds periods by a date in them, or the start of one', () => {
   expect(found('12/')).toEqual([1, 26])
 })
 
+test('finds periods by a date with its year, also half typed', () => {
+  const years = [...choices, { number: 26, start: '2025-12-14', range: 'Dec 14, 2025 to Dec 27, 2025' }] as PeriodChoice[]
+  const starts = (text: string) => matching(text, years).map(({ start }) => start)
+  for (const typed of ['12/20/2026', '12/20/26']) expect(starts(typed), typed).toEqual(['2026-12-13'])
+  for (const typed of ['12/20', '12/20/', '12/20/2', '12/20/20']) expect(starts(typed), typed).toEqual(['2026-12-13', '2025-12-14'])
+  // A period that runs into the next year has dates in both.
+  expect(starts('1/9/2027')).toEqual(['2026-12-27'])
+  expect(starts('1/9/2026')).toEqual([])
+})
+
 test('finds periods by month', () => {
   expect(found('dec')).toEqual([1, 26])
   expect(found('JUN')).toEqual([12])

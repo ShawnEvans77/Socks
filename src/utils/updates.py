@@ -2,8 +2,8 @@
 
 Socks never needs the internet: with no connection, or GitHub down, the answer
 is simply "nothing newer". Only the downloaded programs ask by themselves, since a
-copy run from source is updated with git. Settings asks from any copy. ``SOCKS_PRETEND_VERSION=1.0.0`` makes any copy ask as
-if it were that version, for testing.
+copy run from source is updated with git. Settings asks from any copy.
+``SOCKS_PRETEND_VERSION=1.0.0`` makes any copy ask as if it were that version, for testing.
 
 An update downloads the release's SocksSetup.exe and runs it with /SILENT. The
 installer closes Socks, replaces its files (never the database or timesheets) and,
@@ -21,7 +21,6 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -80,11 +79,14 @@ def _number(version: str) -> tuple[int, int, int] | None:
 
 
 def _open(url: str, timeout: float):
+    import urllib.request  # slow to load, and only needed here
+
     request = urllib.request.Request(url, headers={"User-Agent": "Socks", "Accept": "application/vnd.github+json"})
     return urllib.request.urlopen(request, timeout=timeout)
 
 
-def _is_newer(release: Release | None) -> bool:
+def is_newer(release: Release | None) -> bool:
+    """Whether it is newer than this copy, even one that can't update itself."""
     newest, ours = _number(release.version) if release else None, _number(current())
     return newest is not None and ours is not None and newest > ours
 
@@ -122,7 +124,7 @@ def _ask(timeout: float) -> Release | None:
     latest = _fetch(timeout)
     if latest is not None:
         _seen[:] = [latest]
-    return latest if _is_newer(latest) else None
+    return latest if is_newer(latest) else None
 
 
 def check_now(timeout: float = 8) -> Release | None:
@@ -135,7 +137,7 @@ def check_now(timeout: float = 8) -> Release | None:
         if latest is not None:
             _seen[:] = [latest]
             if asks():
-                _answer[:] = [latest if _is_newer(latest) else None]
+                _answer[:] = [latest if is_newer(latest) else None]
                 _answered.set()
     return latest
 
@@ -147,7 +149,7 @@ def seen() -> Release | None:
 
 def offers(release: Release | None) -> bool:
     """Whether this copy can update to it: only the downloaded programs update themselves."""
-    return asks() and _is_newer(release)
+    return asks() and is_newer(release)
 
 
 def newer(timeout: float = 4) -> Release | None:

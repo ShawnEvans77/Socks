@@ -157,6 +157,12 @@ class WindowTests(TempFolder):
             self.assertEqual(say.call_count, 4)
             shell.open_timesheet("Person_Timesheet_4.pdf")
             opened.assert_called_once_with(sheets / "Person_Timesheet_4.pdf")
+            # With no PDF program, the browser gets an address that leads to the same file.
+            (sheets / "50% of #1.pdf").write_bytes(b"%PDF")
+            opened.side_effect = OSError()
+            with patch.object(self.window.webbrowser, "open") as browser:
+                shell.open_timesheet("50% of #1.pdf")
+            browser.assert_called_once_with("http://127.0.0.1:1/timesheets/50%25%20of%20%231.pdf")
 
     def test_opening_socks_again_is_heard_even_after_something_went_wrong(self):
         first, calls, heard = self.window.windows.OnlyOne(self.home / "socks.db"), [], threading.Event()

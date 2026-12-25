@@ -118,6 +118,8 @@ export interface Update {
   current: string
   /** Set only when this copy can update to a newer Socks. */
   latest: string | null
+  /** The newer Socks that is out, also when this copy can't update to it. */
+  newest: string | null
   page: string | null
   /** Whether it can put the update in by itself. An unzipped copy can't. */
   installs: boolean

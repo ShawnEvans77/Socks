@@ -8,6 +8,7 @@ import os
 import re
 import webbrowser
 from pathlib import Path
+from urllib.parse import quote
 
 from src.utils import places, updates
 
@@ -72,7 +73,7 @@ class Shell:
         try:
             os.startfile(folder / name)
         except OSError:  # nothing on this computer opens PDFs, but a browser can
-            webbrowser.open(f"{self._url}timesheets/{name}")
+            webbrowser.open(f"{self._url}timesheets/{quote(name)}")
 
     def update(self) -> str:
         """Download the newest Socks and let its installer take over. Returns what went wrong, if anything."""

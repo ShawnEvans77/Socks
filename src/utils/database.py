@@ -170,12 +170,16 @@ def _plain_file_name(name: str) -> str:
     return "_".join(word[:1].upper() + word[1:] for word in words if word) or "Employee"
 
 
-def _new_file_name(cur, name: str) -> str:
+def _new_file_name(cur, name: str, on_disk=()) -> str:
     """"Shawn_Evans", the whole name, so people who share a last name don't replace each
     other's timesheets. Names that come out the same without their punctuation, such as Mary
-    O'Brien and Mary OBrien, get a number. It is saved, so nobody gets another's later."""
+    O'Brien and Mary OBrien, get a number. It is saved, so nobody gets another's later.
+
+    ``on_disk`` has the names on saved timesheets (services.names_on_timesheets). They can be
+    from someone renamed or deleted, whose PDFs a new person must not replace."""
 
     taken = {row[0].casefold() for row in cur.execute("SELECT file_name FROM employees")}
+    taken.update(on_disk)
     plain = file_name = _plain_file_name(name)
     count = 1
     while file_name.casefold() in taken:
@@ -621,6 +625,7 @@ class SocksDatabase:
         dept_number: str = DEFAULT_DEPT_NUMBER,
         extension: str = DEFAULT_EXTENSION,
         last: str | None = None,
+        on_disk=(),
     ) -> Employee:
         """Add someone. Without ``last``, the last name is the final word of ``name``."""
         name, last = _whole_name(name, last)
@@ -630,7 +635,7 @@ class SocksDatabase:
         with self.connection() as con:
             cur = con.cursor()
             cur.execute("BEGIN IMMEDIATE")
-            details.append(_new_file_name(cur, name))
+            details.append(_new_file_name(cur, name, on_disk))
             try:
                 cur.execute(
                     "INSERT INTO employees"
@@ -669,7 +674,9 @@ class SocksDatabase:
             raise NotFoundError(f"Employee {name!r} does not exist.")
         return row
 
-    def _rename(self, cur, name: str, new_name: str, last: str | None) -> tuple[int, str, tuple]:
+    def _rename(
+        self, cur, name: str, new_name: str, last: str | None, on_disk=()
+    ) -> tuple[int, str, tuple]:
         """Returns the employee's id, the name as saved, and their other details before."""
         new_name, last = _whole_name(new_name, last)
         cur.execute("BEGIN IMMEDIATE")
@@ -684,7 +691,7 @@ class SocksDatabase:
         if _plain_file_name(new_name).casefold() != _plain_file_name(old_name).casefold():
             cur.execute(
                 "UPDATE employees SET file_name=? WHERE employee_id=?",
-                (_new_file_name(cur, new_name), employee_id),
+                (_new_file_name(cur, new_name, on_disk), employee_id),
             )
         return employee_id, new_name, details
 
@@ -704,12 +711,12 @@ class SocksDatabase:
 
     def update_employee(
         self, name: str, new_name: str, schedule, emplid: str | None, pay_rate: str,
-        department: str, dept_number: str, extension: str, last: str | None = None,
+        department: str, dept_number: str, extension: str, last: str | None = None, on_disk=(),
     ) -> None:
         """Save everything about an employee together, or nothing if any of it is refused."""
         with self.connection() as con:
             cur = con.cursor()
-            employee_id, _, saved = self._rename(cur, name, new_name, last)
+            employee_id, _, saved = self._rename(cur, name, new_name, last, on_disk)
             normalized_schedule, emplid, *details = _checked_details(
                 schedule, emplid, pay_rate, department, dept_number, extension, saved)
             try:
@@ -752,9 +759,9 @@ class SocksDatabase:
     def set_employee_extension(self, name: str, extension: str) -> str:
         return self._set_employee_detail(name, "extension", parse_extension(extension))
 
-    def rename_employee(self, name: str, new_name: str, last: str | None = None) -> str:
+    def rename_employee(self, name: str, new_name: str, last: str | None = None, on_disk=()) -> str:
         with self.connection() as con:
-            return self._rename(con.cursor(), name, new_name, last)[1]
+            return self._rename(con.cursor(), name, new_name, last, on_disk)[1]
 
     def delete_employee(self, name: str) -> None:
         name = name.strip()

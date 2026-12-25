@@ -275,6 +275,15 @@ class CrudMatchesWebTests(TerminalTestCase):
         self.crud("delete_employee", "theo van rossi", "y")
         self.assertEqual(names(), ["Nadia de la Cruz"])
 
+    def test_a_name_still_on_saved_timesheets_is_not_given_to_someone_else(self):
+        self.out.mkdir()
+        (self.out / "Theo_Marchetti_Timesheet_4_2026.pdf").write_bytes(b"%PDF")
+        self.crud("create_employee", "Theo", "Marchetti", "90000002", *[""] * 4, *["n"] * 7, "save")
+        self.assertEqual(self.db.list_employees()[-1].file_name, "Theo_Marchetti_2")
+        (self.out / "Theo_Rossi_Timesheet_4_2026.pdf").write_bytes(b"%PDF")
+        self.crud("rename_employee", "theo marchetti", "Theo", "Rossi")
+        self.assertEqual(self.db.list_employees()[-1].file_name, "Theo_Rossi_2")
+
     def test_enter_takes_the_filled_in_pay_period(self):
         self.crud("create_pay_period", "", "", "", "")
         saved = next(p for p in self.db.list_pay_periods() if p.pay_period == "6")

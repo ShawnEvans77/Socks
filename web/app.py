@@ -246,6 +246,7 @@ def create_app(
         return jsonify(
             current=updates.current(),
             latest=release.version if release else None,
+            newest=released.version if updates.is_newer(released) else None,
             page=release.page if release else None,
             installs=places.INSTALLED,
             notes=list(released.notes) if released else [],
@@ -514,6 +515,7 @@ def create_app(
                 db.create_employee(
                     name, values["schedule"], values["emplid"], values["payRate"],
                     values["department"], values["deptNumber"], values["extension"], last,
+                    services.names_on_timesheets(app.config["OUTPUT_DIR"]),
                 )
             except DatabaseError as exc:
                 errors["first"] = str(exc)
@@ -535,6 +537,7 @@ def create_app(
                 db.update_employee(
                     employee.name, new_name, values["schedule"], values["emplid"], values["payRate"],
                     values["department"], values["deptNumber"], values["extension"], last,
+                    services.names_on_timesheets(app.config["OUTPUT_DIR"]),
                 )
             except DatabaseError as exc:
                 errors["emplid" if str(exc).startswith("EMPLID") else "first"] = str(exc)

@@ -7,7 +7,7 @@ from app.work_days import WorkDaysFlow
 from crud import crud as crud_app
 from crud import wrapper as wrapper_module
 from src.constants import filenames, guide
-from src.constants.schedule import DAYS_PER_PAY_PERIOD, WEEKDAYS
+from src.constants.schedule import WEEKDAYS
 from src.objects.pay_table import PayTable
 from src.objects.schedule_table import ScheduleTable
 from src.objects.sheet_writer import SheetWriter

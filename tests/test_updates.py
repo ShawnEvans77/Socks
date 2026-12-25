@@ -251,6 +251,10 @@ class UpdateRouteTests(unittest.TestCase):
         self.assertEqual(body["notes"], ["A gold button, and u in the menu.", "Faster timesheets."])
         self.assertTrue(body["reached"])
         self.assertIsNone(body["latest"])
+        self.assertEqual(body["newest"], "9.0.0")  # so Settings doesn't say "Up to date"
+        with patch.object(updates, "current", return_value="9.0.0"), \
+                patch.object(updates, "_open", side_effect=[answer()]):
+            self.assertIsNone(self.client.post("/api/update/check", json={}).get_json()["newest"])
 
     def test_checking_offers_a_newer_release_to_the_programs(self):
         with patch.dict(os.environ, {"SOCKS_PRETEND_VERSION": "1.0.0"}), \
